@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trilha das Escolhas: Causa & Consequência (Multiplayer VR - 200 Situações)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: #070b19; color: #f8fafc; overflow: hidden; user-select: none; }
+    #canvas-container { position: fixed; inset: 0; z-index: 1; }
+    #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 18px; }
+    .pointer-auto { pointer-events: auto; }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .glass { background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(12px); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 16px; padding: 12px 18px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
+    .stats { display: flex; gap: 16px; align-items: center; font-weight: 600; font-size: 0.95rem; flex-wrap: wrap; }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+    .badge-level { background: linear-gradient(135deg, #0284c7, #6366f1); color: #fff; }
+    .badge-player { background: rgba(56, 189, 248, 0.2); border: 1px solid #38bdf8; color: #38bdf8; }
+    .controls-top { display: flex; gap: 10px; flex-wrap: wrap; }
+    button { cursor: pointer; border: none; border-radius: 12px; padding: 10px 16px; font-weight: 700; font-size: 0.95rem; transition: all 0.2s ease; }
+    button:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.1); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-secondary { background: rgba(30, 41, 59, 0.9); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.35); }
+    .btn-primary { background: linear-gradient(135deg, #0ea5e9, #3b82f6); color: #fff; box-shadow: 0 4px 15px rgba(14, 165, 233, 0.4); }
+    .btn-confirm { background: linear-gradient(135deg, #10b981, #059669); color: #fff; width: 100%; margin-top: 12px; font-size: 1.05rem; }
+
+    /* Tela Inicial / Configuração Multiplayer */
+    #start-screen { position: fixed; inset: 0; z-index: 30; background: radial-gradient(circle at center, rgba(15, 23, 42, 0.92), rgba(2, 6, 23, 0.98)); display: flex; align-items: center; justify-content: center; padding: 20px; overflow-y: auto; }
+    .menu-card { max-width: 760px; width: 100%; text-align: center; padding: 32px; max-height: 92vh; overflow-y: auto; }
+    .menu-card h1 { font-size: 2rem; background: linear-gradient(to right, #38bdf8, #818cf8, #34d399); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 10px; }
+    .menu-card p { color: #cbd5e1; margin-bottom: 20px; line-height: 1.5; font-size: 0.95rem; }
+    
+    .section-title { font-size: 1.05rem; font-weight: 700; color: #38bdf8; margin: 16px 0 8px; text-align: left; }
+    
+    .player-config-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .player-input-card { background: rgba(30, 41, 59, 0.7); border: 2px solid rgba(148, 163, 184, 0.2); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+    .player-input-card input { background: #0f172a; border: 1px solid #475569; color: #fff; padding: 8px 10px; border-radius: 8px; font-weight: 600; width: 100%; }
+    .color-picker-row { display: flex; gap: 6px; align-items: center; }
+    .color-dot { width: 24px; height: 24px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: transform 0.2s; }
+    .color-dot.selected { border-color: #fff; transform: scale(1.15); box-shadow: 0 0 10px rgba(255,255,255,0.6); }
+
+    .level-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 20px; }
+    .level-btn { background: rgba(30, 41, 59, 0.8); color: #cbd5e1; border: 2px solid transparent; padding: 12px 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .level-btn.active { border-color: #38bdf8; background: rgba(14, 165, 233, 0.2); color: #fff; box-shadow: 0 0 20px rgba(56, 189, 248, 0.35); }
+    .level-btn span { font-size: 0.72rem; opacity: 0.85; font-weight: 400; }
+
+    /* Card de Pergunta */
+    #question-modal { align-self: center; max-width: 680px; width: 100%; transition: opacity 0.3s ease, transform 0.3s ease; }
+    #question-modal.hidden { opacity: 0; pointer-events: none; transform: translateY(20px); }
+    .q-header-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    .q-type-tag { display: inline-block; background: rgba(99, 102, 241, 0.25); color: #a5b4fc; border: 1px solid rgba(129, 140, 248, 0.4); padding: 4px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; }
+    .q-pool-tag { display: inline-block; background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); padding: 4px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 600; }
+    .q-prompt { font-size: 1.15rem; font-weight: 600; line-height: 1.45; margin-bottom: 16px; color: #f1f5f9; }
+    .options-list { display: flex; flex-direction: column; gap: 10px; }
+    .option-btn { text-align: left; background: rgba(30, 41, 59, 0.85); color: #f8fafc; border: 2px solid rgba(148, 163, 184, 0.25); padding: 12px 16px; font-weight: 500; line-height: 1.4; }
+    .option-btn.selected { border-color: #38bdf8; background: rgba(14, 165, 233, 0.25); box-shadow: 0 0 18px rgba(56, 189, 248, 0.45); }
+    .option-btn.correct-flash { animation: flashGreen 0.45s infinite alternate; border-color: #10b981; }
+    .option-btn.wrong-flash { animation: flashRed 0.45s infinite alternate; border-color: #ef4444; }
+    @keyframes flashGreen { from { background: rgba(16, 185, 129, 0.25); box-shadow: 0 0 10px #10b981; } to { background: rgba(16, 185, 129, 0.75); box-shadow: 0 0 28px #10b981; } }
+    @keyframes flashRed { from { background: rgba(239, 68, 68, 0.25); box-shadow: 0 0 10px #ef4444; } to { background: rgba(239, 68, 68, 0.75); box-shadow: 0 0 28px #ef4444; } }
+
+    .feedback-banner { margin-top: 12px; padding: 10px 14px; border-radius: 10px; font-weight: 600; font-size: 0.92rem; display: none; }
+    .feedback-banner.ok { display: block; background: rgba(16, 185, 129, 0.2); border: 1px solid #10b981; color: #6ee7b7; }
+    .feedback-banner.err { display: block; background: rgba(239, 68, 68, 0.2); border: 1px solid #ef4444; color: #fca5a5; }
+
+    .bottom-bar { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; color: #94a3b8; }
+    #vr-btn-slot button { background: linear-gradient(135deg, #8b5cf6, #ec4899) !important; color: #fff !important; border-radius: 12px !important; padding: 10px 16px !important; font-weight: 700 !important; position: static !important; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Tela Inicial Multiplayer -->
+  <div id="start-screen">
+    <div class="glass menu-card">
+      <h1>Trilha das Escolhas • Multiplayer 3D</h1>
+      <p>Configure de 1 a 4 jogadores para disputar a trilha de causa e consequência no tabuleiro imersivo. Repertório ampliado com <strong>200 situações inéditas</strong> (40 por nível) sem repetição na partida!</p>
+      
+      <div class="section-title">Participantes (1 a 4 Jogadores)</div>
+      <div class="player-config-grid" id="player-config-container"></div>
+
+      <div class="section-title">Nível de Dificuldade (40 situações únicas por nível)</div>
+      <div class="level-grid" id="level-selector">
+        <button class="level-btn active" data-level="0">Fácil<span>40 frases • Direto</span></button>
+        <button class="level-btn" data-level="1">Médio<span>40 frases • Cotidiano</span></button>
+        <button class="level-btn" data-level="2">Difícil<span>40 frases • Completar</span></button>
+        <button class="level-btn" data-level="3">Avançado<span>40 frases • Análise</span></button>
+        <button class="level-btn" data-level="4">Mestre<span>40 frases • Complexo</span></button>
+      </div>
+
+      <button class="btn-primary" id="start-btn" style="width: 100%; padding: 14px; font-size: 1.1rem;">Iniciar Partida Multiplayer</button>
+    </div>
+  </div>
+
+  <!-- HUD Principal -->
+  <div id="hud">
+    <div class="top-bar">
+      <div class="glass stats pointer-auto">
+        <span class="badge badge-level" id="hud-level">Nível: Fácil</span>
+        <span class="badge badge-player" id="hud-current-player">Vez de: Jogador 1</span>
+        <span>Casa: <strong id="hud-pos">1</strong> / 25</span>
+        <span>Pontos: <strong id="hud-score">0</strong></span>
+      </div>
+      <div class="controls-top pointer-auto">
+        <button class="btn-secondary" id="download-html-btn">💾 Baixar Jogo (HTML)</button>
+        <button class="btn-secondary" id="toggle-board-btn">👁️ Ver Arena 3D</button>
+        <button class="btn-secondary" id="menu-btn">⚙️ Configurar</button>
+        <div id="vr-btn-slot"></div>
+      </div>
+    </div>
+
+    <!-- Modal de Situação -->
+    <div class="glass pointer-auto hidden" id="question-modal">
+      <div class="q-header-row">
+        <div class="q-type-tag" id="q-type-label">Tipo 1: Identifique Causa ou Consequência</div>
+        <div class="q-pool-tag" id="q-pool-label">Inéditas no baralho: 40/40</div>
+      </div>
+      <div class="q-prompt" id="q-text">Carregando situação...</div>
+      <div class="options-list" id="q-options"></div>
+      <div class="feedback-banner" id="q-feedback"></div>
+      <button class="btn-confirm" id="confirm-btn" disabled>Confirmar Resposta</button>
+    </div>
+
+    <div class="bottom-bar">
+      <div class="glass">🖱️ Arraste para girar a câmera 360° • Scroll para zoom • No Meta Quest, use os gatilhos laser</div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { VRButton } from 'three/addons/webxr/VRButton.js';
+    import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+
+    // --- BANCO AMPLIADO DE 200 SITUAÇÕES ÚNICAS (40 POR NÍVEL) ---
+    const LEVELS = [
+      { name: 'Fácil', type: 1, stepFwd: 2, stepBack: 1 },
+      { name: 'Médio', type: 1, stepFwd: 2, stepBack: 2 },
+      { name: 'Difícil', type: 2, stepFwd: 3, stepBack: 2 },
+      { name: 'Avançado', type: 2, stepFwd: 3, stepBack: 3 },
+      { name: 'Mestre', type: 2, stepFwd: 4, stepBack: 3 }
+    ];
+
+    const QUESTIONS_DB = [{"level": 0, "text": "Frase: \"Ficar mexendo no celular até as 3h da manhã antes de uma prova importante.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Dormir tarde é a ação inicial (causa) que provocará cansaço e baixo rendimento na prova."}, {"level": 0, "text": "Frase: \"Tirar nota baixa na avaliação de matemática e ficar de recuperação.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 1, "exp": "A nota baixa e a recuperação são resultados (consequências) da falta de estudo ou preparo."}, {"level": 0, "text": "Frase: \"Organizar uma agenda semanal separando 1 hora por dia para revisar as matérias.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Criar o hábito de organização é a causa que levará ao aprendizado contínuo."}, {"level": 0, "text": "Frase: \"Conquistar a confiança dos pais para sair com os amigos no fim de semana após cumprir os combinados.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 1, "exp": "Ganhar a confiança é a consequência direta de ter respeitado os combinados."}, {"level": 0, "text": "Frase: \"Esquecer de carregar o fone e o celular antes de sair para uma viagem escolar.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Não carregar os aparelhos é a causa que deixará você sem bateria durante o passeio."}, {"level": 0, "text": "Frase: \"Chegar atrasado na primeira aula e perder a explicação inicial do professor.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 1, "exp": "Perder a explicação é a consequência de ter saído de casa sem margem de tempo."}, {"level": 0, "text": "Frase: \"Beber bastante água durante os treinos de educação física no calor.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Hidratar-se é a ação preventiva (causa) que evita tontura e desidratação."}, {"level": 0, "text": "Frase: \"Ter a mochila organizada na noite anterior e sair tranquilo pela manhã.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Arrumar o material antes de dormir é a causa de uma manhã sem correria."}, {"level": 0, "text": "Frase: \"Receber elogios da equipe após ensaiar sua parte da apresentação em voz alta.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 1, "exp": "Os elogios são a consequência natural da dedicação nos ensaios."}, {"level": 0, "text": "Frase: \"Deixar acumular todas as tarefas de casa para a noite de domingo.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Procrastinar as lições até domingo é a causa do estresse e do sono perdido."}, {"level": 0, "text": "Frase: \"Ficar sem saldo no cartão de transporte por não verificar os créditos antes de sair.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 1, "exp": "Ficar sem passagem é a consequência de não conferir o saldo com antecedência."}, {"level": 0, "text": "Frase: \"Ajudar um colega novo a encontrar as salas e apresentar a turma no intervalo.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "A atitude acolhedora é a causa que favorece uma nova amizade."}, {"level": 0, "text": "Frase: \"Sentir dor nas costas ao final do semestre por usar a mochila muito pesada em um ombro só.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 1, "exp": "A dor nas costas é a consequência física do hábito postural inadequado."}, {"level": 0, "text": "Frase: \"Silenciar as notificações das redes sociais enquanto faz um simulado em casa.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Bloquear distrações é a causa que aumenta sua concentração nos estudos."}, {"level": 0, "text": "Frase: \"Economizar parte do dinheiro do lanche durante três meses para comprar um livro desejado.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Poupar regularmente é a causa que possibilita realizar a compra planejada."}, {"level": 0, "text": "Frase: \"Guardar os documentos e a garrafa de água junto à porta na noite anterior a um passeio.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Preparar os itens essenciais com antecedência é a causa de uma saída sem esquecimentos."}, {"level": 0, "text": "Frase: \"Ficar com a garganta irritada depois de gritar durante todo o intervalo na quadra.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 1, "exp": "A irritação na garganta é a consequência do esforço vocal excessivo."}, {"level": 0, "text": "Frase: \"Anotar no caderno todas as datas de entrega anunciadas pelo professor no início do bimestre.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Registrar os prazos é a causa que permite planejar os trabalhos sem atrasos."}, {"level": 0, "text": "Frase: \"Receber uma advertência verbal por conversar alto enquanto um colega apresentava o trabalho.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 1, "exp": "A advertência é a consequência direta da falta de respeito durante a fala do colega."}, {"level": 0, "text": "Frase: \"Limpar a mesa de estudos e deixar apenas o caderno e o estojo antes de começar a lição.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Organizar o espaço físico é a causa que reduz distrações visuais."}, {"level": 0, "text": "Frase: \"Ter o trabalho devolvido pelo professor por entregar a folha sem nome nem turma.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 1, "exp": "A devolução sem nota é a consequência de não identificar a atividade."}, {"level": 0, "text": "Frase: \"Pedir ajuda ao monitor da disciplina assim que surgir a primeira dúvida sobre frações.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Buscar esclarecimento imediato é a causa que evita acumular dificuldades."}, {"level": 0, "text": "Frase: \"Sentir muita fome na terceira aula por ter saído de casa sem tomar café da manhã.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 1, "exp": "A fome e a queda de atenção são consequências de pular a primeira refeição."}, {"level": 0, "text": "Frase: \"Revisar a ortografia da redação antes de passar o texto a limpo na folha oficial.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Fazer a revisão prévia é a causa que evita erros bobos na versão final."}, {"level": 0, "text": "Frase: \"Perder o ônibus escolar por ficar escolhendo roupa em cima da hora.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 1, "exp": "Perder o transporte é a consequência da falta de planejamento do horário matinal."}, {"level": 0, "text": "Frase: \"Separar o lixo reciclável do orgânico nos coletores corretos do pátio da escola.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Descartar corretamente os resíduos é a causa que facilita a reciclagem."}, {"level": 0, "text": "Frase: \"Ficar com os olhos cansados e ardendo após passar seis horas seguidas jogando sem pausas.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 1, "exp": "A fadiga ocular é a consequência da exposição contínua à tela sem descanso."}, {"level": 0, "text": "Frase: \"Conferir a previsão do tempo antes de sair e levar um guarda-chuva na mochila.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Verificar o clima previamente é a causa que evita chegar encharcado na escola."}, {"level": 0, "text": "Frase: \"Ganhar tempo livre à noite por ter feito toda a tarefa de casa logo após o almoço.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 1, "exp": "Ter a noite livre é a consequência de cumprir as obrigações cedo."}, {"level": 0, "text": "Frase: \"Agradecer ao porteiro e aos funcionários da limpeza ao entrar e sair da escola.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Praticar a cordialidade é a causa de um ambiente escolar mais respeitoso."}, {"level": 0, "text": "Frase: \"Esquecer o uniforme de educação física em casa e não poder participar do torneio da turma.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 1, "exp": "Ficar fora do jogo é a consequência de não conferir o horário das aulas."}, {"level": 0, "text": "Frase: \"Fazer alongamentos leves antes e depois da caminhada no parque.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Alongar o corpo é a causa que previne tensões musculares."}, {"level": 0, "text": "Frase: \"Quebrar a tela do celular ao colocá-lo no mesmo bolso das chaves e moedas.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 1, "exp": "O dano na tela é a consequência do atrito com objetos rígidos no bolso."}, {"level": 0, "text": "Frase: \"Dividir igualmente os temas da pesquisa entre todos os quatro integrantes do grupo.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Distribuir as tarefas de forma justa é a causa de um trabalho equilibrado."}, {"level": 0, "text": "Frase: \"Ficar rouco e sem energia no dia seguinte após dormir com o ventilador direto no rosto.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 1, "exp": "O desconforto físico é a consequência da exposição direta durante o sono."}, {"level": 0, "text": "Frase: \"Usar marca-texto apenas nas palavras-chave de um capítulo longo de história.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Destacar ideias centrais é a causa que facilita a revisão rápida antes da prova."}, {"level": 0, "text": "Frase: \"Receber parabéns da família ao mostrar o boletim com melhora em todas as disciplinas.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 1, "exp": "O reconhecimento familiar é a consequência da dedicação ao longo do bimestre."}, {"level": 0, "text": "Frase: \"Devolver o livro da biblioteca escolar exatamente na data combinada no carimbo.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Respeitar o prazo de devolução é a causa que mantém o acervo disponível para todos."}, {"level": 0, "text": "Frase: \"Tropeçar no corredor por caminhar olhando fixamente para a tela do smartphone.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 1, "exp": "O tropeço é a consequência da falta de atenção ao ambiente ao redor."}, {"level": 0, "text": "Frase: \"Preparar um lanche saudável em casa para levar na mochila em vez de comprar salgadinhos.\" Isso representa uma:", "options": ["Causa (Ação inicial que gera um efeito)", "Consequência (Resultado de uma escolha anterior)"], "correct": 0, "exp": "Levar o próprio lanche é a causa de uma alimentação mais nutritiva e econômica."}, {"level": 1, "text": "Frase: \"Compartilhar uma fofoca ou foto de um colega sem permissão no grupo da turma.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que pode gerar cyberbullying e quebra de confiança", "Consequência inevitável de usar redes sociais"], "correct": 0, "exp": "A decisão de compartilhar sem consentimento é a causa de danos emocionais e conflitos."}, {"level": 1, "text": "Frase: \"Sentir ansiedade constante e perder o foco nos estudos após comparar sua vida com filtros irreais da internet.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa da criação das redes sociais", "Consequência do consumo excessivo e acrítico de conteúdos digitais"], "correct": 1, "exp": "A ansiedade e a perda de foco surgem como consequência da comparação constante."}, {"level": 1, "text": "Frase: \"Dialogar abertamente com um amigo quando algo te chateia em vez de guardar mágoa.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que fortalece vínculos saudáveis e evita rupturas", "Consequência de uma briga sem solução"], "correct": 0, "exp": "A comunicação assertiva é uma causa positiva para resolver conflitos."}, {"level": 1, "text": "Frase: \"Ter a conta bloqueada ou sofrer sanções na escola após participar de um desafio perigoso da internet.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa para ganhar popularidade", "Consequência da exposição a riscos sem avaliar impactos"], "correct": 1, "exp": "As punições e riscos físicos são consequências diretas da adesão ao desafio."}, {"level": 1, "text": "Frase: \"Usar a mesma senha simples em todas as redes sociais e e-mails pessoais.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que facilita invasões em cascata caso um site vaze dados", "Consequência de ativar a verificação em duas etapas"], "correct": 0, "exp": "Reutilizar senhas fracas é a causa principal do comprometimento de múltiplas contas."}, {"level": 1, "text": "Frase: \"Perder a oportunidade de participar do campeonato interescolar por acumular faltas sem justificativa.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa para treinar mais horas", "Consequência do descumprimento das regras de frequência escolar"], "correct": 1, "exp": "A exclusão do campeonato resulta diretamente das faltas não justificadas."}, {"level": 1, "text": "Frase: \"Pedir desculpas sinceras após responder de forma ríspida em um momento de estresse.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que abre espaço para reconciliação e respeito mútuo", "Consequência de nunca cometer erros"], "correct": 0, "exp": "Reconhecer o erro é a causa ativa que repara o desgaste na relação."}, {"level": 1, "text": "Frase: \"Espalhar uma notícia falsa no grupo da família sem checar a fonte original.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que alimenta a desinformação e pode prejudicar outras pessoas", "Consequência de ler jornais confiáveis"], "correct": 0, "exp": "Repassar boatos sem verificação é a causa da propagação de fake news."}, {"level": 1, "text": "Frase: \"Ter dificuldade para acordar disposto e sentir irritabilidade durante toda a manhã após maratonar séries na madrugada.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa do aumento de energia física", "Consequência da privação de sono e desregulação do ciclo circadiano"], "correct": 1, "exp": "A irritabilidade matinal é consequência direta das poucas horas de descanso."}, {"level": 1, "text": "Frase: \"Fazer anotações com suas próprias palavras durante a aula em vez de apenas tirar foto do quadro.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que melhora a retenção de memória e a compreensão ativa", "Consequência de esquecer o caderno em casa"], "correct": 0, "exp": "Processar o conteúdo escrevendo é uma causa comprovada de aprendizado mais profundo."}, {"level": 1, "text": "Frase: \"Ser excluído das decisões do grupo de trabalho após ignorar mensagens e prazos combinados.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa para liderar o próximo projeto", "Consequência da falta de comprometimento com a equipe"], "correct": 1, "exp": "A perda de espaço no grupo é consequência da ausência de colaboração."}, {"level": 1, "text": "Frase: \"Estabelecer um limite diário de tempo para jogos eletrônicos nos dias úteis.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que equilibra lazer, descanso e obrigações escolares", "Consequência de reprovar no bimestre"], "correct": 0, "exp": "Gerenciar o tempo de tela é a causa de uma rotina mais equilibrada."}, {"level": 1, "text": "Frase: \"Ficar exposto a golpes financeiros após divulgar dados pessoais e localização em perfil público.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa para ganhar seguidores reais", "Consequência da superexposição da privacidade na internet"], "correct": 1, "exp": "A vulnerabilidade a golpes decorre da exposição pública de informações sensíveis."}, {"level": 1, "text": "Frase: \"Buscar orientação com um professor ou coordenador ao presenciar bullying no pátio.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que interrompe ciclos de violência e protege colegas vulneráveis", "Consequência de incentivar brigas"], "correct": 0, "exp": "Denunciar e buscar apoio adulto é a causa positiva que freia o bullying."}, {"level": 1, "text": "Frase: \"Sentir alívio e segurança ao chegar no dia da prova tendo revisado todo o conteúdo ao longo da semana.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa para deixar de estudar nas próximas provas", "Consequência do preparo antecipado e constante"], "correct": 1, "exp": "A tranquilidade na hora da prova é consequência direta do estudo distribuído."}, {"level": 1, "text": "Frase: \"Anotar todos os gastos pequenos da semana em um caderno ou aplicativo de controle.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que permite identificar desperdícios e economizar dinheiro", "Consequência de ficar endividado no fim do mês"], "correct": 0, "exp": "Registrar despesas é a causa que gera consciência financeira."}, {"level": 1, "text": "Frase: \"Perder arquivos importantes do trabalho escolar após formatar o celular sem fazer backup na nuvem.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa para comprar um aparelho novo", "Consequência da ausência de cópias de segurança preventivas"], "correct": 1, "exp": "A perda de dados resulta diretamente de não manter backups atualizados."}, {"level": 1, "text": "Frase: \"Ouvir atentamente o ponto de vista de um colega antes de discordar durante um debate em sala.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que promove diálogo respeitoso e argumentação madura", "Consequência de encerrar a discussão sem ouvir ninguém"], "correct": 0, "exp": "A escuta ativa é a causa de debates produtivos e respeitosos."}, {"level": 1, "text": "Frase: \"Ser banido temporariamente de uma partida online após enviar ofensas no chat de voz.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa para subir de patente rapidamente", "Consequência do comportamento tóxico e violação das regras de conduta"], "correct": 1, "exp": "A suspensão é a consequência prevista nos termos de uso para condutas ofensivas."}, {"level": 1, "text": "Frase: \"Reservar 20 minutos diários para leitura de livros fora das redes sociais.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que amplia o vocabulário, a criatividade e a capacidade de foco", "Consequência de perder o interesse por histórias"], "correct": 0, "exp": "O hábito regular de leitura é a causa do fortalecimento cognitivo e linguístico."}, {"level": 1, "text": "Frase: \"Sentir dores de cabeça frequentes e dificuldade de concentração por passar o dia inteiro sem beber água.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa do aumento de disposição nos estudos", "Consequência da desidratação leve ao longo do dia"], "correct": 1, "exp": "A cefaleia e a fadiga mental são consequências diretas da baixa ingestão hídrica."}, {"level": 1, "text": "Frase: \"Verificar se o remetente de um e-mail é oficial antes de clicar em links de promoção.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que protege seus dados contra tentativas de golpe digital", "Consequência de ter a conta invadida"], "correct": 0, "exp": "A verificação prévia é a causa preventiva que bloqueia ataques de phishing."}, {"level": 1, "text": "Frase: \"Ter a confiança abalada pelos amigos após prometer guardar um segredo e contá-lo para outras pessoas.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa para fazer novas amizades rapidamente", "Consequência da quebra de lealdade e discrição"], "correct": 1, "exp": "O afastamento dos colegas é a consequência natural da falta de confidencialidade."}, {"level": 1, "text": "Frase: \"Criar um cronograma de revisão intercalando matérias de exatas e humanas.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que evita a fadiga mental e melhora o desempenho geral", "Consequência de estudar apenas uma disciplina por mês"], "correct": 0, "exp": "Alternar áreas do conhecimento é a causa de um estudo mais dinâmico e eficiente."}, {"level": 1, "text": "Frase: \"Ficar sem vaga na oficina gratuita de robótica por deixar a inscrição para o último minuto.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa para abrir uma nova turma", "Consequência da procrastinação diante de prazos limitados"], "correct": 1, "exp": "Perder a vaga decorre do atraso na realização da inscrição."}, {"level": 1, "text": "Frase: \"Respeitar o horário combinado de retorno para casa ao sair com a turma no sábado.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que amplia sua autonomia e credibilidade junto aos responsáveis", "Consequência de perder permissão para futuros passeios"], "correct": 0, "exp": "A pontualidade demonstra responsabilidade e gera mais liberdade futura."}, {"level": 1, "text": "Frase: \"Ter dificuldade para acompanhar as aulas seguintes após faltar sem pedir a matéria aos colegas.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa para tirar notas excelentes sem estudar", "Consequência de não recuperar o conteúdo perdido"], "correct": 1, "exp": "A defasagem no aprendizado é consequência da falta de reposição do conteúdo."}, {"level": 1, "text": "Frase: \"Praticar atividade física regular três vezes por semana durante o semestre.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que melhora o humor, o sono e a resistência cardiovascular", "Consequência do sedentarismo prolongado"], "correct": 0, "exp": "O exercício regular é a causa de benefícios físicos e emocionais comprovados."}, {"level": 1, "text": "Frase: \"Receber críticas da turma por monopolizar a fala e não deixar os outros integrantes apresentarem.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa de um trabalho altamente colaborativo", "Consequência da falta de espaço e empatia no trabalho em equipe"], "correct": 1, "exp": "A insatisfação do grupo é consequência de centralizar toda a apresentação."}, {"level": 1, "text": "Frase: \"Guardar parte do dinheiro ganho em trabalhos temporários em uma reserva de emergência.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que garante segurança financeira diante de imprevistos", "Consequência de gastar tudo no mesmo dia"], "correct": 0, "exp": "Poupar regularmente é a causa da tranquilidade frente a emergências."}, {"level": 1, "text": "Frase: \"Sofrer queda brusca de rendimento nos treinos após substituir refeições nutritivas por doces e frituras.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa do ganho de massa muscular saudável", "Consequência da baixa qualidade nutricional na dieta"], "correct": 1, "exp": "A falta de energia física é consequência direta de uma alimentação desequilibrada."}, {"level": 1, "text": "Frase: \"Ajudar a organizar as carteiras e apagar o quadro antes da chegada do próximo professor.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que demonstra cidadania escolar e colabora com o coletivo", "Consequência de atrasar o início da aula"], "correct": 0, "exp": "Pequenas ações de cuidado coletivo são causas de um ambiente mais agradável."}, {"level": 1, "text": "Frase: \"Ficar nervoso e esquecer tópicos importantes durante o seminário por não ter treinado o tempo de fala.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa para apresentar sem preparação", "Consequência da falta de ensaio prévio"], "correct": 1, "exp": "A insegurança na apresentação resulta da ausência de treino antecipado."}, {"level": 1, "text": "Frase: \"Configurar o perfil das redes sociais como privado e aceitar apenas pessoas conhecidas.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que reduz a exposição indevida de fotos e rotina pessoal", "Consequência de receber mensagens de desconhecidos"], "correct": 0, "exp": "Restringir a visibilidade é a causa de maior segurança digital."}, {"level": 1, "text": "Frase: \"Ter o celular descarregado no meio da volta para casa por usar jogos pesados com brilho no máximo.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa para economizar energia da bateria", "Consequência do consumo excessivo de recursos do aparelho"], "correct": 1, "exp": "Ficar sem bateria é a consequência do uso intenso sem gerenciamento de energia."}, {"level": 1, "text": "Frase: \"Conversar com um adulto de confiança quando sentir que a pressão escolar está afetando sua saúde.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que permite encontrar apoio emocional e reorganizar a rotina", "Consequência de guardar todos os problemas em silêncio"], "correct": 0, "exp": "Pedir acolhimento é a causa de soluções saudáveis para a sobrecarga emocional."}, {"level": 1, "text": "Frase: \"Perder pontos na apresentação por ler integralmente os slides de costas para a plateia.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa de uma comunicação envolvente e dinâmica", "Consequência da falta de domínio sobre o tema apresentado"], "correct": 1, "exp": "A avaliação menor é consequência de depender apenas da leitura dos slides."}, {"level": 1, "text": "Frase: \"Pesquisar preços em três lojas diferentes antes de comprar um fone de ouvido novo.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que evita pagar mais caro pelo mesmo produto", "Consequência de comprar por impulso na primeira vitrine"], "correct": 0, "exp": "A pesquisa comparativa é a causa de escolhas de consumo mais inteligentes."}, {"level": 1, "text": "Frase: \"Sentir frustração ao perceber que passou toda a tarde rolando vídeos curtos sem concluir nenhuma meta.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa para aumentar a produtividade diária", "Consequência do uso passivo e sem limite de redes sociais"], "correct": 1, "exp": "A sensação de tempo perdido é consequência do consumo contínuo de vídeos curtos."}, {"level": 1, "text": "Frase: \"Revisar os exercícios errados da lista de física refazendo o passo a passo sem olhar o gabarito.\" No contexto do cotidiano adolescente, isso é uma:", "options": ["Causa que consolida o raciocínio lógico e evita repetir o erro na prova", "Consequência de decorar respostas sem entender"], "correct": 0, "exp": "Refazer ativamente os exercícios é a causa da aprendizagem real em exatas."}, {"level": 2, "text": "Situação: \"Lucas gastou toda a sua mesada com itens cosméticos em um jogo online no primeiro dia do mês.\" Qual é a CONSEQUÊNCIA mais provável?", "options": ["Ficar sem dinheiro para o lanche ou passeio com os amigos no resto do mês.", "Ganhar automaticamente notas melhores na escola.", "Receber o dobro da mesada na semana seguinte como prêmio.", "Não precisar mais planejar seus gastos futuros."], "correct": 0, "exp": "Gastar todo o recurso sem planejamento resulta na falta de dinheiro para outras prioridades."}, {"level": 2, "text": "Situação: \"Mariana entregou o trabalho em grupo perfeitamente formatado e no prazo, mesmo após um colega esquecer a parte dele.\" Qual é a CAUSA desse resultado?", "options": ["Ela ignorou o problema até o dia da apresentação.", "Ela revisou o cronograma com antecedência e redistribuiu as tarefas a tempo.", "O professor cancelou a entrega do trabalho para toda a sala.", "Ela copiou o trabalho pronto da internet sem ler."], "correct": 1, "exp": "A antecipação e organização preventiva foram as causas do sucesso na entrega."}, {"level": 2, "text": "Situação: \"Durante um treino esportivo, Rafael ignorou o aquecimento e tentou levantar mais peso do que estava habituado.\" Qual é a CONSEQUÊNCIA direta?", "options": ["Aumento imediato e seguro da resistência muscular.", "Risco elevado de distensão muscular e afastamento dos treinos.", "Melhora automática na postura sem esforço.", "Recuperação mais rápida após o exercício."], "correct": 1, "exp": "Pular o aquecimento e exagerar na carga causa lesões musculares."}, {"level": 2, "text": "Situação: \"Beatriz sempre deixava para estudar na véspera das provas, mas decidiu criar grupos de estudo semanais com dois colegas.\" Qual é a CONSEQUÊNCIA esperada?", "options": ["Aumento das dúvidas acumuladas na noite anterior.", "Maior facilidade para tirar dúvidas e fixar o conteúdo gradualmente.", "Perda total de tempo sem aprendizado algum.", "Diminuição da participação nas aulas."], "correct": 1, "exp": "O estudo colaborativo regular reduz o acúmulo de matéria e fortalece o aprendizado."}, {"level": 2, "text": "Situação: \"Gabriel teve o fone de ouvido confiscado temporariamente durante a aula de história.\" Qual é a CAUSA mais provável?", "options": ["Ele usou o fone para ouvir música enquanto o professor explicava a matéria.", "Ele guardou o fone dentro da mochila antes de entrar na sala.", "Ele anotou todos os tópicos do quadro no caderno.", "Ele participou ativamente do debate da turma."], "correct": 0, "exp": "Utilizar aparelhos de áudio durante a explicação viola as regras de atenção em sala."}, {"level": 2, "text": "Situação: \"Camila recusou entrar em um carro com um motorista que havia ingerido bebida alcoólica e chamou um transporte por aplicativo.\" Qual é a CONSEQUÊNCIA dessa decisão?", "options": ["Aumentar o risco de um acidente grave no trajeto.", "Garantir sua integridade física e chegar em segurança em casa.", "Perder a amizade de todas as pessoas da festa.", "Ser multada por escolher um transporte seguro."], "correct": 1, "exp": "Priorizar a segurança preserva a vida e evita acidentes de trânsito."}, {"level": 2, "text": "Situação: \"Diego perdeu todos os slides de seu seminário quando o computador desligou por falta de bateria.\" Qual é a CAUSA desse imprevisto?", "options": ["Ele salvou o arquivo automaticamente na nuvem a cada minuto.", "Ele editou o arquivo localmente sem salvar cópias de segurança nem conectar o carregador.", "Ele enviou uma cópia do arquivo para o próprio e-mail.", "Ele concluiu o trabalho com três dias de antecedência."], "correct": 1, "exp": "Não salvar o progresso nem monitorar a bateria causa a perda do trabalho."}, {"level": 2, "text": "Situação: \"Larissa começou a ouvir música em volume máximo nos fones de ouvido por várias horas todos os dias.\" Qual é a CONSEQUÊNCIA a médio prazo?", "options": ["Melhora na capacidade de ouvir sons muito baixos.", "Zumbido nos ouvidos e perda auditiva gradual induzida por ruído.", "Aumento da concentração durante a leitura.", "Proteção natural dos tímpanos contra barulhos externos."], "correct": 1, "exp": "A exposição prolongada a altos decibéis danifica as células auditivas."}, {"level": 2, "text": "Situação: \"Enzo devolveu uma carteira encontrada no pátio da escola diretamente na secretaria.\" Qual é a CONSEQUÊNCIA ética e social?", "options": ["O dono recupera seus documentos e Enzo fortalece sua reputação de honestidade.", "Enzo é punido por entregar objetos perdidos.", "Os documentos são descartados pela escola.", "A confiança entre os alunos diminui."], "correct": 0, "exp": "Atitudes íntegras beneficiam o próximo e constroem credibilidade."}, {"level": 2, "text": "Situação: \"Helena passou a substituir refrigerantes e ultraprocessados por frutas e água nos lanches da tarde.\" Qual é a CONSEQUÊNCIA fisiológica?", "options": ["Queda brusca de energia e maior sonolência nas aulas.", "Mais disposição física, melhor digestão e hidratação adequada.", "Aumento imediato da fadiga muscular.", "Dificuldade maior para manter o foco nos estudos."], "correct": 1, "exp": "Uma alimentação equilibrada fornece nutrientes de liberação gradual e melhora o bem-estar."}, {"level": 2, "text": "Situação: \"Matheus respondeu com agressividade a uma crítica construtiva do treinador durante o jogo.\" Qual é a CONSEQUÊNCIA imediata?", "options": ["Ser elogiado pela maturidade emocional.", "Receber advertência ou ir para o banco de reservas por indisciplina.", "Ganhar a braçadeira de capitão da equipe.", "Melhorar automaticamente o entrosamento com o time."], "correct": 1, "exp": "Reações agressivas prejudicam o coletivo e geram sanções disciplinares."}, {"level": 2, "text": "Situação: \"Isabela conseguiu comprar um ingresso para o show de sua banda favorita sem pedir dinheiro emprestado.\" Qual é a CAUSA disso?", "options": ["Ela gastou todo o dinheiro que recebia em compras por impulso.", "Ela planejou um orçamento mensal e poupou uma quantia fixa durante meses.", "Ela esqueceu a data de abertura das vendas.", "Ela deixou de pagar suas despesas básicas."], "correct": 1, "exp": "O planejamento financeiro prévio permite conquistar objetivos sem dívidas."}, {"level": 2, "text": "Situação: \"Vinícius copiou integralmente um texto da internet para entregar como redação autoral.\" Qual é a CONSEQUÊNCIA acadêmica?", "options": ["Receber nota máxima pela originalidade do texto.", "Ter o trabalho anulado por plágio e perder a oportunidade de desenvolver sua escrita.", "Ser escolhido para representar a escola em olimpíadas de redação.", "Aprender profundamente as regras gramaticais."], "correct": 1, "exp": "O plágio invalida a avaliação e impede o aprendizado real."}, {"level": 2, "text": "Situação: \"Amanda anotou todas as datas de provas e entregas em um mural visível acima de sua escrivaninha.\" Qual é a CONSEQUÊNCIA dessa organização?", "options": ["Esquecer com mais frequência os prazos dos professores.", "Visualizar prioridades com clareza e evitar entregas de última hora.", "Aumentar a desorganização do ambiente de estudo.", "Perder o controle sobre as matérias acumuladas."], "correct": 1, "exp": "Tornar os prazos visíveis facilita o gerenciamento do tempo."}, {"level": 2, "text": "Situação: \"Bruno insistiu em andar de bicicleta à noite sem capacete e sem sinalização luminosa.\" Qual é a CONSEQUÊNCIA de risco?", "options": ["Maior visibilidade para os motoristas na via.", "Baixa visibilidade no trânsito e alto risco de ferimentos graves em quedas.", "Redução da velocidade máxima da bicicleta.", "Proteção garantida contra buracos na pista."], "correct": 1, "exp": "Circular sem iluminação e equipamentos de proteção eleva drasticamente o risco de acidentes."}, {"level": 2, "text": "Situação: \"Alice recebeu nota máxima na feira de ciências após testar seu protótipo cinco vezes antes da exposição.\" Qual é a CAUSA desse desempenho?", "options": ["Ela montou o projeto na madrugada do dia da apresentação.", "Ela realizou testes prévios, corrigiu falhas técnicas e preparou a demonstração.", "Ela copiou o experimento de outra equipe sem entender como funcionava.", "Ela faltou aos ensaios de montagem no laboratório."], "correct": 1, "exp": "Testar e ajustar o projeto antes da apresentação garante confiabilidade."}, {"level": 2, "text": "Situação: \"Caio decidiu aceitar um desafio de comer uma pimenta extremamente forte para gravar um vídeo curto.\" Qual é a CONSEQUÊNCIA imediata?", "options": ["Melhora instantânea da digestão e bem-estar.", "Irritação gástrica intensa, dor abdominal e necessidade de atendimento médico.", "Aumento da imunidade contra alergias alimentares.", "Ganho automático de bolsas de estudo."], "correct": 1, "exp": "Ingerir substâncias irritantes em excesso causa danos físicos reais."}, {"level": 2, "text": "Situação: \"Rebeca passou a preparar suas roupas e separar os livros da escola todos os dias às 20h.\" Qual é a CONSEQUÊNCIA matinal?", "options": ["Atrasar-se com mais frequência para a primeira aula.", "Acordar com menos estresse, ganhar tempo e não esquecer materiais.", "Perder o controle sobre o horário das disciplinas.", "Aumentar a bagunça do quarto durante a semana."], "correct": 1, "exp": "A rotina noturna organizada simplifica a manhã seguinte."}, {"level": 2, "text": "Situação: \"Otávio emprestou seu caderno completo para um amigo que ficou doente por três dias.\" Qual é a CONSEQUÊNCIA dessa atitude?", "options": ["O amigo consegue atualizar os estudos e a amizade se fortalece pela solidariedade.", "Otávio perde todas as suas anotações permanentemente.", "O professor pune os dois alunos por compartilharem resumos.", "A turma inteira deixa de assistir às aulas."], "correct": 0, "exp": "A cooperação entre colegas fortalece vínculos e apoia quem precisa."}, {"level": 2, "text": "Situação: \"Giovanna instalou um aplicativo pirata cheio de anúncios para baixar músicas gratuitamente.\" Qual é a CONSEQUÊNCIA digital?", "options": ["Aumento da velocidade e segurança do sistema operacional.", "Infecção do aparelho por malwares, lentidão e risco de roubo de senhas.", "Proteção automática contra vírus e rastreadores.", "Economia garantida de bateria durante todo o dia."], "correct": 1, "exp": "Arquivos de fontes não oficiais são vetores frequentes de vírus e invasões."}, {"level": 2, "text": "Situação: \"Leonardo se recusou a rir de uma piada ofensiva feita contra um colega no corredor.\" Qual é a CONSEQUÊNCIA social?", "options": ["Incentivar mais agressões verbais na escola.", "Demonstrar empatia, interromper o reforço ao bullying e apoiar o respeito mútuo.", "Ser suspenso pela direção da escola.", "Perder a capacidade de fazer amigos verdadeiros."], "correct": 1, "exp": "Não validar piadas ofensivas enfraquece comportamentos de exclusão."}, {"level": 2, "text": "Situação: \"Melissa esqueceu de aplicar protetor solar antes de passar quatro horas na praia ao meio-dia.\" Qual é a CONSEQUÊNCIA física?", "options": ["Bronzeamento saudável sem nenhum dano à pele.", "Queimaduras solares dolorosas, vermelhidão e danos cumulativos à pele.", "Hidratação profunda imediata da epiderme.", "Aumento da resistência ao calor intenso."], "correct": 1, "exp": "A radiação UV intensa sem proteção causa queimaduras e lesões cutâneas."}, {"level": 2, "text": "Situação: \"Samuel passou a fazer resumos em mapas mentais logo após cada aula de biologia.\" Qual é a CONSEQUÊNCIA nos estudos?", "options": ["Esquecer todo o conteúdo em menos de duas horas.", "Conectar conceitos visualmente e facilitar a revisão antes das provas.", "Aumentar a confusão entre os temas estudados.", "Perder tempo sem absorver nenhuma informação."], "correct": 1, "exp": "Mapas mentais organizam ideias hierarquicamente e aceleram a memorização."}, {"level": 2, "text": "Situação: \"Tatiana deixou a torneira pingando e tomou banhos de 30 minutos todos os dias durante o mês.\" Qual é a CONSEQUÊNCIA doméstica e ambiental?", "options": ["Redução expressiva no valor da conta de água.", "Desperdício elevado de água potável e aumento significativo na conta da casa.", "Melhora na preservação dos reservatórios da cidade.", "Economia automática de energia elétrica."], "correct": 1, "exp": "O consumo excessivo de água impacta tanto o orçamento familiar quanto o meio ambiente."}, {"level": 2, "text": "Situação: \"Vitor pediu desculpas à professora após interromper a explicação várias vezes por ansiedade.\" Qual é a CONSEQUÊNCIA em sala?", "options": ["Agravamento do conflito e retirada imediata da sala.", "Restabelecimento do respeito mútuo e abertura para participar de forma organizada.", "Proibição de fazer perguntas pelo resto do ano.", "Desinteresse total pela matéria."], "correct": 1, "exp": "Reconhecer o excesso e pedir desculpas restaura a harmonia no ambiente escolar."}, {"level": 2, "text": "Situação: \"Yasmin verificou a data de validade dos ingredientes antes de preparar uma receita em casa.\" Qual é a CONSEQUÊNCIA preventiva?", "options": ["Evitar intoxicação alimentar e garantir a qualidade da refeição.", "Estragar todos os utensílios da cozinha.", "Aumentar o risco de alergias graves.", "Desperdiçar alimentos frescos sem motivo."], "correct": 0, "exp": "Conferir a validade previne problemas de saúde causados por alimentos estragados."}, {"level": 2, "text": "Situação: \"Igor deixou sua bicicleta destrancada na frente da padaria enquanto entrou para comprar pão.\" Qual é a CONSEQUÊNCIA de risco?", "options": ["Garantir que ninguém toque na bicicleta.", "Ficar vulnerável ao furto do veículo em poucos segundos.", "Aumentar a segurança do estabelecimento.", "Receber um cadeado novo de presente."], "correct": 1, "exp": "Deixar bens desprotegidos em locais públicos eleva o risco de furto."}, {"level": 2, "text": "Situação: \"Nicole organizou uma vaquinha transparente com planilha de gastos para a festa de formatura da turma.\" Qual é a CONSEQUÊNCIA na turma?", "options": ["Desconfiança generalizada sobre o uso do dinheiro.", "Confiança dos colegas, adesão maior e prestação de contas clara.", "Cancelamento imediato do evento por falta de organização.", "Desaparecimento dos comprovantes de pagamento."], "correct": 1, "exp": "A transparência financeira engaja o grupo e evita mal-entendidos."}, {"level": 2, "text": "Situação: \"Eduardo passou a usar protetores auriculares adequados ao estudar em um ambiente barulhento.\" Qual é a CONSEQUÊNCIA na concentração?", "options": ["Aumento das distrações sonoras ao redor.", "Redução de ruídos externos e maior foco na leitura e resolução de exercícios.", "Perda total da audição em poucos minutos.", "Dificuldade maior para compreender textos."], "correct": 1, "exp": "Reduzir estímulos auditivos facilita a concentração em tarefas cognitivas."}, {"level": 2, "text": "Situação: \"Sabrina compartilhou a localização em tempo real apenas com seus pais ao voltar tarde de um evento.\" Qual é a CONSEQUÊNCIA de segurança?", "options": ["Expor seu trajeto para milhares de desconhecidos na internet.", "Permitir que sua família acompanhe sua chegada em segurança.", "Desativar todos os recursos de emergência do telefone.", "Aumentar o risco de abordagens indesejadas."], "correct": 1, "exp": "Compartilhar localização restrita com responsáveis aumenta a segurança pessoal."}, {"level": 2, "text": "Situação: \"Davi ignorou os sinais de sono e tomou três latas de energético para estudar de madrugada.\" Qual é a CONSEQUÊNCIA na saúde?", "options": ["Sono profundo e reparador logo após terminar a leitura.", "Taquicardia, ansiedade, tremores e baixa retenção real do conteúdo estudado.", "Aumento permanente da capacidade de memória.", "Melhora imediata no equilíbrio emocional."], "correct": 1, "exp": "O excesso de cafeína e estimulantes prejudica o sistema cardiovascular e a consolidação da memória."}, {"level": 2, "text": "Situação: \"Clarissa separou 15 minutos antes de dormir para escrever três coisas boas que aconteceram no seu dia.\" Qual é a CONSEQUÊNCIA emocional?", "options": ["Aumento do estresse e da insônia crônica.", "Desenvolvimento de gratidão, redução da ansiedade e sono mais tranquilo.", "Esquecimento das responsabilidades do dia seguinte.", "Piora no relacionamento com amigos e familiares."], "correct": 1, "exp": "Práticas de atenção positiva favorecem o equilíbrio emocional antes do sono."}, {"level": 2, "text": "Situação: \"Murilo insistiu em atravessar a avenida fora da faixa de pedestres olhando para o celular.\" Qual é a CONSEQUÊNCIA no trânsito?", "options": ["Travessia totalmente segura e sem riscos.", "Risco altíssimo de atropelamento por falta de visibilidade e atenção.", "Prioridade legal automática sobre todos os veículos.", "Redução do fluxo de carros na via."], "correct": 1, "exp": "Atravessar distraído fora da faixa expõe o pedestre a acidentes graves."}, {"level": 2, "text": "Situação: \"Fernanda criou o hábito de revisar a mochila toda sexta-feira para retirar papéis velhos e restos de lanche.\" Qual é a CONSEQUÊNCIA prática?", "options": ["Acúmulo de sujeira e perda de atividades importantes.", "Mochila leve, limpa e materiais sempre fáceis de encontrar.", "Aumento do peso carregado nos ombros.", "Esquecimento frequente de livros essenciais."], "correct": 1, "exp": "A limpeza semanal mantém o material organizado e conservado."}, {"level": 2, "text": "Situação: \"Gustavo se ofereceu para explicar a matéria de geometria a um colega que estava com dificuldade.\" Qual é a CONSEQUÊNCIA dupla?", "options": ["Ambos perdem tempo e esquecem as fórmulas.", "O colega aprende o conteúdo e Gustavo fixa ainda melhor a matéria ao ensinar.", "O professor proíbe os alunos de estudarem juntos.", "A nota dos dois diminui na avaliação seguinte."], "correct": 1, "exp": "Ensinar um conteúdo exige organizá-lo mentalmente, reforçando o aprendizado de quem explica."}, {"level": 2, "text": "Situação: \"Lívia decidiu não responder provocações de um perfil falso nos comentários de sua foto e apenas bloqueou a conta.\" Qual é a CONSEQUÊNCIA digital?", "options": ["Alimentar uma discussão pública desgastante e sem fim.", "Interromper o ataque imediatamente e preservar sua paz emocional.", "Dar mais visibilidade ao perfil agressor.", "Perder o controle sobre suas próprias postagens."], "correct": 1, "exp": "Bloquear perfis tóxicos sem engajar corta o ciclo de provocação online."}, {"level": 2, "text": "Situação: \"Renato esqueceu de salvar o contato de emergência na ficha de inscrição da excursão escolar.\" Qual é a CONSEQUÊNCIA em caso de imprevisto?", "options": ["A equipe da escola consegue falar imediatamente com seus pais.", "Dificuldade e atraso para localizar os responsáveis caso ocorra alguma necessidade médica.", "Garantia de atendimento prioritário sem identificação.", "Cancelamento automático da viagem de toda a turma."], "correct": 1, "exp": "Dados de contato atualizados são essenciais para respostas rápidas em emergências."}, {"level": 2, "text": "Situação: \"Bianca começou a praticar 20 minutos de alongamento matinal após passar meses sentindo rigidez no pescoço.\" Qual é a CONSEQUÊNCIA corporal?", "options": ["Aumento das dores musculares durante as aulas.", "Melhora da mobilidade, alívio da tensão e maior disposição postural.", "Perda de flexibilidade nas articulações.", "Cansaço extremo logo nas primeiras horas da manhã."], "correct": 1, "exp": "O alongamento regular reduz tensões acumuladas pelo uso prolongado de telas e carteiras."}, {"level": 2, "text": "Situação: \"Tiago comprou um curso online sem verificar se a plataforma era confiável ou se havia reembolso.\" Qual é a CONSEQUÊNCIA financeira?", "options": ["Receber certificado reconhecido e suporte completo.", "Risco de perder o valor pago em um site inexistente ou sem suporte ao consumidor.", "Ganhar desconto automático em futuras compras.", "Ter o dinheiro devolvido em dobro sem solicitar."], "correct": 1, "exp": "Verificar a idoneidade de plataformas antes da compra evita prejuízos financeiros."}, {"level": 2, "text": "Situação: \"Helena organizou um clube de troca de livros usados entre os alunos do ensino médio.\" Qual é a CONSEQUÊNCIA cultural e econômica?", "options": ["Redução do acesso à leitura na escola.", "Acesso gratuito a novas histórias, economia de dinheiro e integração entre leitores.", "Descarte desnecessário de obras literárias.", "Aumento dos gastos individuais com livrarias."], "correct": 1, "exp": "A troca solidária democratiza a leitura e incentiva a sustentabilidade."}, {"level": 3, "text": "Situação: \"Sofia começou a receber mensagens de estranhos e teve a senha alterada após clicar em link prometendo seguidores grátis.\" Qual é a CAUSA?", "options": ["Ativar a autenticação em dois fatores no aplicativo.", "Fornecer credenciais em uma página suspeita (phishing) sem verificar a origem.", "Atualizar o sistema operacional do smartphone.", "Usar senhas diferentes para cada rede social."], "correct": 1, "exp": "Clicar em links enganosos e inserir dados é a causa clássica de invasão de contas."}, {"level": 3, "text": "Situação: \"Mesmo pressionado pelos amigos para faltar à aula e ir ao shopping, Pedro decidiu assistir à revisão da prova.\" Qual é a CONSEQUÊNCIA coerente?", "options": ["Perder o conteúdo essencial e ficar perdido na avaliação.", "Manter sua integridade, aprender os tópicos da prova e evitar advertência escolar.", "Ser excluído para sempre de qualquer círculo social.", "Ser punido pela escola por assistir à aula."], "correct": 1, "exp": "Resistir à pressão negativa do grupo preserva o desempenho acadêmico e a autonomia."}, {"level": 3, "text": "Situação: \"Clara passou a deixar o celular carregando fora do quarto 30 minutos antes de dormir.\" Qual é a CONSEQUÊNCIA esperada?", "options": ["Piora na qualidade do sono por falta de notificações.", "Melhora na qualidade do sono e maior disposição pela manhã.", "Aumento da dependência de telas durante a madrugada.", "Perda total de contato com os amigos da escola."], "correct": 1, "exp": "Reduzir a luz azul e os estímulos antes de dormir melhora a arquitetura do sono."}, {"level": 3, "text": "Situação: \"Durante uma discussão acalorada no grupo da turma, Gustavo esperou 15 minutos antes de responder.\" Qual é a CONSEQUÊNCIA emocional dessa pausa?", "options": ["Aumentar o impulso de enviar ofensas sem pensar.", "Reduzir a reatividade emocional e permitir uma resposta madura e objetiva.", "Fazer com que o problema se torne impossível de resolver.", "Demonstrar falta de interesse pelo bem-estar coletivo."], "correct": 1, "exp": "A autorregulação emocional evita escaladas de conflitos digitais."}, {"level": 3, "text": "Situação: \"Letícia foi selecionada para uma vaga de jovem aprendiz após apresentar um portfólio de projetos voluntários.\" Qual é a CAUSA desse diferencial?", "options": ["Ela esperou terminar o ensino médio sem buscar nenhuma experiência prática.", "Ela dedicou tempo ao longo do ano para participar de iniciativas comunitárias e registrar seus resultados.", "Ela omitiu suas habilidades durante a entrevista.", "Ela faltou à primeira etapa do processo seletivo."], "correct": 1, "exp": "O engajamento prévio e a documentação de experiências fortalecem o currículo."}, {"level": 3, "text": "Situação: \"Cauã ativou a autenticação em dois fatores (2FA) em seu e-mail principal e redes sociais.\" Qual é a CONSEQUÊNCIA prática?", "options": ["Qualquer pessoa que descobrir sua senha entrará livremente na conta.", "Mesmo que alguém descubra sua senha, não conseguirá acessar a conta sem o segundo código.", "Sua conexão com a internet ficará mais lenta.", "Suas fotos antigas serão apagadas automaticamente."], "correct": 1, "exp": "O segundo fator cria uma barreira adicional decisiva contra invasores."}, {"level": 3, "text": "Situação: \"Ao notar que um amigo estava se isolando e demonstrando tristeza persistente, Manuela conversou com ele e avisou a orientadora escolar.\" Qual é a CONSEQUÊNCIA?", "options": ["Agravamento do isolamento do amigo por falta de apoio.", "Criação de uma rede de acolhimento profissional e suporte emocional seguro.", "Quebra definitiva da confiança sem nenhum benefício.", "Aumento da indiferença dentro da sala de aula."], "correct": 1, "exp": "Buscar apoio especializado diante de sinais de sofrimento psíquico salva e acolhe."}, {"level": 3, "text": "Situação: \"Felipe caiu em um golpe ao comprar um tênis pela metade do preço em um perfil recém-criado que só aceitava PIX para pessoa física.\" Qual é a CAUSA?", "options": ["Verificar o CNPJ da loja e as avaliações de compradores reais.", "Ignorar sinais claros de fraude (preço irreal e ausência de garantias) por impulso de compra.", "Utilizar um cartão virtual com proteção contra fraudes.", "Pesquisar a reputação do vendedor em sites de reclamação."], "correct": 1, "exp": "A pressa em aproveitar ofertas irreais sem checagem leva a prejuízos financeiros."}, {"level": 3, "text": "Situação: \"Bianca passou a utilizar o método Pomodoro (25 min de foco e 5 min de pausa) para estudar física.\" Qual é a CONSEQUÊNCIA cognitiva?", "options": ["Esgotamento mental nos primeiros dez minutos.", "Manutenção da atenção sustentada e menor sensação de fadiga ao longo da tarde.", "Impossibilidade de resolver exercícios complexos.", "Aumento da vontade de checar o celular a cada minuto."], "correct": 1, "exp": "Ciclos curtos de foco intercalados com descanso otimizam a energia mental."}, {"level": 3, "text": "Situação: \"Rodrigo compartilhou fotos íntimas de outra pessoa em um aplicativo de mensagens.\" Qual é a CONSEQUÊNCIA legal e ética?", "options": ["Nenhuma, pois mensagens privadas não têm consequências jurídicas.", "Configura crime grave previsto em lei, causando danos profundos à vítima e responsabilização judicial.", "Aumenta o respeito dos colegas pela sua atitude.", "O aplicativo apaga automaticamente qualquer responsabilidade."], "correct": 1, "exp": "A divulgação não consentida de imagens íntimas é crime e viola direitos fundamentais."}, {"level": 3, "text": "Situação: \"Natália leu atentamente os termos de privacidade e restringiu permissões de localização de aplicativos desconhecidos.\" Qual é a CONSEQUÊNCIA?", "options": ["Seus deslocamentos diários ficam expostos a terceiros.", "Maior proteção de seus dados pessoais e redução do rastreamento indevido.", "O GPS do celular deixa de funcionar para mapas oficiais.", "Os aplicativos passam a consumir o dobro de bateria."], "correct": 1, "exp": "Gerenciar permissões limita a coleta abusiva de dados sensíveis."}, {"level": 3, "text": "Situação: \"Arthur subestimou o tempo de deslocamento para o local do vestibular e chegou após o fechamento dos portões.\" Qual é a CAUSA?", "options": ["Sair de casa com duas horas de antecedência e conferir o trajeto no dia anterior.", "Não considerar imprevistos de trânsito e sair em cima da hora.", "Preparar os documentos e a caneta na noite anterior.", "Consultar a previsão do tempo antes de sair."], "correct": 1, "exp": "A falta de margem de segurança para imprevistos compromete compromissos pontuais."}, {"level": 3, "text": "Situação: \"Lorena passou a praticar exercícios de respiração profunda antes de falar em público na feira de ciências.\" Qual é a CONSEQUÊNCIA fisiológica?", "options": ["Aumento acelerado dos batimentos cardíacos e tremores.", "Redução da frequência cardíaca, maior controle da voz e clareza na apresentação.", "Bloqueio total da memória durante a fala.", "Sensação imediata de falta de ar."], "correct": 1, "exp": "A respiração diafragmática ativa o sistema parassimpático e acalma a ansiedade."}, {"level": 3, "text": "Situação: \"Igor emprestou seu cartão bancário e senha para um conhecido fazer uma compra rápida.\" Qual é a CONSEQUÊNCIA de risco?", "options": ["Aumento automático do limite de crédito sem custos.", "Perda total de controle financeiro e responsabilidade legal sobre transações indevidas.", "Proteção garantida pelo banco contra qualquer prejuízo.", "Melhora na segurança dos seus dados bancários."], "correct": 1, "exp": "Senhas e cartões são pessoais e intransferíveis; compartilhá-los expõe a fraudes."}, {"level": 3, "text": "Situação: \"Yasmin passou a revisar seus erros após cada simulado, anotando o motivo de cada questão errada.\" Qual é a CONSEQUÊNCIA no aprendizado?", "options": ["Repetição constante dos mesmos erros nas provas seguintes.", "Identificação precisa das lacunas de conteúdo e evolução contínua nas notas.", "Perda de tempo que deveria ser usada apenas decorando fórmulas.", "Diminuição da confiança na própria capacidade."], "correct": 1, "exp": "A análise metacognitiva do erro transforma falhas em aprendizado direcionado."}, {"level": 3, "text": "Situação: \"Gabriel criou um gerenciador de senhas criptografado para armazenar senhas longas e únicas para cada serviço.\" Qual é a CONSEQUÊNCIA na segurança digital?", "options": ["Aumento do risco de esquecer todas as senhas e perder acesso.", "Proteção robusta contra ataques de força bruta e vazamentos cruzados de dados.", "Exposição pública de suas credenciais na internet.", "Redução da velocidade de navegação nos sites."], "correct": 1, "exp": "Senhas únicas e fortes impedem que a invasão de um serviço comprometa os demais."}, {"level": 3, "text": "Situação: \"Durante um trabalho de campo, Marina se afastou da trilha sinalizada para tirar fotos na beira de um barranco.\" Qual é a CONSEQUÊNCIA de segurança?", "options": ["Garantir uma vista segura e protegida pela equipe.", "Expor-se a risco grave de queda, desorientação e dificuldade de resgate.", "Ajudar os monitores a manterem o grupo unido.", "Reduzir o tempo de caminhada com segurança."], "correct": 1, "exp": "Sair de áreas sinalizadas elimina as barreiras de proteção planejadas."}, {"level": 3, "text": "Situação: \"Henrique decidiu guardar 20% de tudo o que ganhava fazendo pequenos reparos em computadores.\" Qual é a CONSEQUÊNCIA após um ano?", "options": ["Ficar sem nenhum recurso para investir em ferramentas melhores.", "Formar uma reserva financeira sólida para comprar equipamentos e ampliar seus serviços.", "Perder clientes por organizar suas finanças.", "Aumentar suas dívidas pessoais sem necessidade."], "correct": 1, "exp": "A disciplina de poupar percentual da renda gera capital para crescimento."}, {"level": 3, "text": "Situação: \"Ao perceber que estava espalhando um rumor não confirmado, Camila enviou uma mensagem corrigindo a informação no grupo.\" Qual é a CONSEQUÊNCIA ética?", "options": ["Aumentar ainda mais a confusão entre os colegas.", "Conter o dano da desinformação e demonstrar responsabilidade e integridade.", "Ser ridicularizada por admitir que errou.", "Incentivar que outros inventem novas histórias."], "correct": 1, "exp": "Retratar-se publicamente interrompe o ciclo de boatos e demonstra maturidade."}, {"level": 3, "text": "Situação: \"Rafael utilizou redes Wi-Fi públicas sem senha para acessar sua conta bancária no shopping.\" Qual é a CONSEQUÊNCIA de vulnerabilidade?", "options": ["Criptografia máxima garantida pela rede aberta.", "Risco de interceptação de dados por terceiros conectados na mesma rede insegura.", "Bloqueio preventivo automático contra invasores.", "Melhora na proteção de suas senhas financeiras."], "correct": 1, "exp": "Redes abertas permitem ataques de interceptação quando não há proteção adicional."}, {"level": 3, "text": "Situação: \"Beatriz definiu metas semanais realistas para estudar redação, escrevendo um texto toda quarta-feira.\" Qual é a CONSEQUÊNCIA ao final do semestre?", "options": ["Bloqueio criativo total no dia do exame.", "Evolução consistente na estrutura argumentativa, repertório e gestão do tempo.", "Queda na qualidade da escrita por excesso de prática.", "Dificuldade maior para interpretar propostas de tema."], "correct": 1, "exp": "A prática deliberada e constante desenvolve fluência e segurança na escrita."}, {"level": 3, "text": "Situação: \"Lucas aceitou participar de uma aposta online prometendo multiplicar seu dinheiro em poucos minutos.\" Qual é a CONSEQUÊNCIA mais frequente?", "options": ["Ganho garantido e estável de renda mensal.", "Perda rápida do dinheiro investido e risco de desenvolver comportamento compulsivo.", "Proteção financeira assegurada pelos organizadores.", "Aumento automático da educação financeira."], "correct": 1, "exp": "Promessas de lucro fácil em apostas exploram vieses cognitivos e geram perdas."}, {"level": 3, "text": "Situação: \"Amanda organizou um cronograma de sono regular, dormindo e acordando nos mesmos horários inclusive nos fins de semana.\" Qual é a CONSEQUÊNCIA biológica?", "options": ["Desregulação constante do relógio biológico.", "Melhora na memória, equilíbrio hormonal e maior energia cognitiva durante as aulas.", "Aumento da sonolência diurna durante a semana.", "Dificuldade maior para adormecer à noite."], "correct": 1, "exp": "A regularidade dos horários estabiliza o ritmo circadiano e otimiza o descanso."}, {"level": 3, "text": "Situação: \"Enzo verificou a licença de uso das imagens antes de publicar um vídeo educativo no canal da escola.\" Qual é a CONSEQUÊNCIA legal?", "options": ["Violação imediata de direitos autorais e remoção do vídeo.", "Respeito à propriedade intelectual e publicação segura sem bloqueios na plataforma.", "Perda da qualidade visual do projeto escolar.", "Impossibilidade de compartilhar o link com a turma."], "correct": 1, "exp": "Respeitar direitos autorais evita sanções legais e bloqueios digitais."}, {"level": 3, "text": "Situação: \"Valentina recusou compartilhar a resposta da prova pelo celular durante a avaliação.\" Qual é a CONSEQUÊNCIA acadêmica e ética?", "options": ["Ser reprovada por manter honestidade intelectual.", "Preservar sua integridade, evitar a anulação da prova e incentivar o esforço justo.", "Prejudicar o aprendizado real da turma inteira.", "Perder a confiança dos professores."], "correct": 1, "exp": "A integridade acadêmica valoriza o mérito real e evita punições severas."}, {"level": 3, "text": "Situação: \"Diego passou a praticar escuta ativa e resumir o que o colega disse antes de apresentar sua contraproposta no grêmio.\" Qual é a CONSEQUÊNCIA na liderança?", "options": ["Aumento das brigas e falta de entendimento nas reuniões.", "Construção de consensos mais sólidos, redução de ruídos e respeito da equipe.", "Perda de autoridade diante dos representantes de turma.", "Atraso permanente nas decisões da escola."], "correct": 1, "exp": "Validar a fala do outro antes de argumentar reduz resistências e melhora decisões."}, {"level": 3, "text": "Situação: \"Larissa deixou de atualizar os aplicativos e o sistema operacional do smartphone por mais de dois anos.\" Qual é a CONSEQUÊNCIA técnica?", "options": ["Aumento contínuo da proteção contra novas ameaças.", "Exposição a falhas de segurança conhecidas que já foram corrigidas nas versões recentes.", "Melhora automática na compatibilidade com novos recursos.", "Redução do consumo de memória interna."], "correct": 1, "exp": "Atualizações trazem correções críticas de vulnerabilidades de segurança."}, {"level": 3, "text": "Situação: \"Matheus participou de uma oficina de primeiros socorros oferecida pelos bombeiros na semana cultural.\" Qual é a CONSEQUÊNCIA prática?", "options": ["Ficar sem saber como agir diante de um engasgo ou desmaio.", "Adquirir habilidades capazes de estabilizar vítimas e salvar vidas em emergências.", "Aumentar o pânico em situações de acidente.", "Substituir a necessidade de chamar atendimento médico."], "correct": 1, "exp": "O conhecimento básico em primeiros socorros prepara o cidadão para agir com calma e eficácia."}, {"level": 3, "text": "Situação: \"Isabela evitou comprar roupas por impulso após adotar a regra de esperar 72 horas antes de finalizar pedidos online.\" Qual é a CONSEQUÊNCIA no consumo?", "options": ["Aumento de peças sem uso acumuladas no guarda-roupa.", "Compras mais conscientes, redução do arrependimento e maior economia mensal.", "Perda de oportunidades essenciais de saúde.", "Endividamento frequente no cartão de crédito."], "correct": 1, "exp": "O intervalo de reflexão neutraliza o impulso emocional do marketing digital."}, {"level": 3, "text": "Situação: \"Bruno conversou diretamente com o colega após um mal-entendido em vez de postar indiretas nas redes sociais.\" Qual é a CONSEQUÊNCIA relacional?", "options": ["Ampliação pública do conflito envolvendo pessoas de fora.", "Resolução rápida, privada e madura sem desgaste desnecessário.", "Destruição definitiva da amizade.", "Aumento dos rumores nos corredores da escola."], "correct": 1, "exp": "Resolver conflitos diretamente evita a espetacularização e facilita o entendimento."}, {"level": 3, "text": "Situação: \"Helena utilizou fontes acadêmicas e dados governamentais oficiais para embasar seu trabalho de sociologia.\" Qual é a CONSEQUÊNCIA na avaliação?", "options": ["Enfraquecimento da argumentação por falta de credibilidade.", "Construção de um trabalho rigoroso, confiável e bem avaliado pela banca.", "Reprovação por excesso de informações verificadas.", "Dificuldade para defender suas conclusões."], "correct": 1, "exp": "Fontes primárias e confiáveis dão sustentação científica à pesquisa escolar."}, {"level": 3, "text": "Situação: \"Otávio decidiu não dirigir a moto do primo por não possuir habilitação nem experiência.\" Qual é a CONSEQUÊNCIA de responsabilidade?", "options": ["Perder uma chance segura de aprender no trânsito movimentado.", "Prevenir acidentes graves, proteger vidas e respeitar a legislação de trânsito.", "Ser considerado irresponsável pela família.", "Causar danos materiais ao veículo."], "correct": 1, "exp": "Recusar conduzir veículos sem habilitação protege a própria vida e a de terceiros."}, {"level": 3, "text": "Situação: \"Giovanna organizou uma pasta digital separada por disciplina e bimestre para guardar todos os trabalhos.\" Qual é a CONSEQUÊNCIA organizacional?", "options": ["Perder arquivos importantes na véspera das entregas.", "Localizar rapidamente qualquer atividade para revisão e comprovação de entregas.", "Aumentar a desordem na área de trabalho do computador.", "Duplicar tarefas já concluídas sem perceber."], "correct": 1, "exp": "A taxonomia de pastas otimiza o tempo e previne perda de documentos."}, {"level": 3, "text": "Situação: \"Leonardo reduziu o consumo de açúcar refinado e passou a dormir 8 horas por noite durante o período de exames.\" Qual é a CONSEQUÊNCIA neurocognitiva?", "options": ["Queda na capacidade de concentração e memória de trabalho.", "Maior estabilidade energética, atenção sustentada e melhor consolidação da memória.", "Aumento da irritabilidade durante as provas.", "Dificuldade para compreender enunciados longos."], "correct": 1, "exp": "Nutrição equilibrada e sono adequado são pilares biológicos da aprendizagem."}, {"level": 3, "text": "Situação: \"Melissa denunciou na plataforma um perfil que estava praticando discurso de ódio contra colegas da escola.\" Qual é a CONSEQUÊNCIA comunitária?", "options": ["Incentivar a continuidade das agressões online.", "Contribuir para a remoção do conteúdo abusivo e tornar o ambiente digital mais seguro.", "Dar mais engajamento ao agressor.", "Violar as regras de convivência da rede."], "correct": 1, "exp": "Reportar violações aciona mecanismos de moderação e protege a comunidade."}, {"level": 3, "text": "Situação: \"Samuel elaborou um roteiro com tópicos-chave e cronometrou sua fala antes da apresentação de filosofia.\" Qual é a CONSEQUÊNCIA no seminário?", "options": ["Ultrapassar o tempo limite e deixar a conclusão incompleta.", "Apresentar com fluidez, segurança, clareza e respeito exato ao tempo estipulado.", "Ficar preso à leitura mecânica de folhas soltas.", "Esquecer os argumentos principais do grupo."], "correct": 1, "exp": "O planejamento estruturado da fala transmite domínio e respeito ao tempo da turma."}, {"level": 3, "text": "Situação: \"Tatiana recusou compartilhar sua senha do portal escolar com um colega que queria copiar suas atividades.\" Qual é a CONSEQUÊNCIA preventiva?", "options": ["Prejudicar injustamente o desempenho do colega.", "Proteger sua identidade acadêmica e evitar que ambos sejam punidos por fraude.", "Perder o acesso ao próprio boletim online.", "Aumentar a desorganização das entregas."], "correct": 1, "exp": "Credenciais pessoais protegem a autoria dos trabalhos e a segurança dos dados."}, {"level": 3, "text": "Situação: \"Vitor passou a fazer pausas de 5 minutos para caminhar e olhar para longe a cada hora de estudo no computador.\" Qual é a CONSEQUÊNCIA ergonômica?", "options": ["Aumento das dores lombares e fadiga visual.", "Prevenção de fadiga ocular, melhora da circulação e manutenção do foco mental.", "Perda total do ritmo de aprendizado.", "Aumento da tensão muscular nos ombros."], "correct": 1, "exp": "Pausas ativas reduzem o impacto físico do tempo prolongado em frente às telas."}, {"level": 3, "text": "Situação: \"Yasmin conferiu se uma notícia alarmante sobre fechamento de escolas aparecia em portais oficiais antes de repassar.\" Qual é a CONSEQUÊNCIA cidadã?", "options": ["Espalhar pânico desnecessário entre pais e alunos.", "Evitar a propagação de boatos e esclarecer os colegas com fatos reais.", "Aumentar a desinformação no grupo da turma.", "Perder credibilidade diante dos professores."], "correct": 1, "exp": "A checagem de fatos protege a comunidade escolar contra desinformação."}, {"level": 3, "text": "Situação: \"Igor estabeleceu um teto máximo de gastos antes de ir ao shopping com os amigos no fim de semana.\" Qual é a CONSEQUÊNCIA financeira?", "options": ["Gastar todo o dinheiro reservado para o mês inteiro.", "Aproveitar o passeio com tranquilidade sem comprometer suas economias.", "Ficar impossibilitado de se divertir com a turma.", "Precisar pedir dinheiro emprestado na volta."], "correct": 1, "exp": "Definir limites prévios equilibra lazer e responsabilidade financeira."}, {"level": 4, "text": "Situação: \"Um estudante publica comentários ofensivos em um perfil anônimo acreditando que nunca será identificado, mas acaba respondendo legalmente.\" Qual é a CAUSA que explica isso?", "options": ["A internet apaga automaticamente todo rastro digital após 24 horas.", "Todo acesso deixa rastros técnicos (IP e registros) que permitem a identificação judicial.", "Perfis anônimos possuem imunidade legal garantida por lei.", "Apenas mensagens enviadas por computador podem ser rastreadas."], "correct": 1, "exp": "O anonimato aparente não impede a rastreabilidade digital em investigações."}, {"level": 4, "text": "Situação: \"Ao perceber que estava procrastinando um projeto complexo, Thiago dividiu o trabalho em 5 microtarefas de 25 minutos.\" Qual é a CONSEQUÊNCIA sistêmica?", "options": ["Aumento da ansiedade pela quantidade de etapas.", "Redução da barreira mental inicial, avanço constante e entrega sem sobrecarga.", "Perda de qualidade por trabalhar em blocos curtos.", "Impossibilidade de concluir o projeto no prazo."], "correct": 1, "exp": "Fracionar tarefas complexas reduz a procrastinação e melhora a gestão cognitiva."}, {"level": 4, "text": "Situação: \"Júlia recusou participar de um boato sobre uma colega nova e ainda a convidou para se juntar ao seu grupo no intervalo.\" Qual é a CONSEQUÊNCIA social?", "options": ["Fortalecimento de um ambiente escolar empático e redução do isolamento da colega.", "Incentivo para que mais boatos sejam criados na turma.", "Diminuição do respeito mútuo entre os estudantes.", "Aumento dos conflitos internos na sala de aula."], "correct": 0, "exp": "Atitudes ativas de acolhimento quebram ciclos de exclusão e promovem empatia."}, {"level": 4, "text": "Situação: \"Um adolescente consome apenas vídeos que confirmam suas próprias opiniões políticas e sociais, rejeitando qualquer visão diferente.\" Qual é a CONSEQUÊNCIA?", "options": ["Ampliação do pensamento crítico e da capacidade de argumentação.", "Formação de uma bolha algorítmica que reduz a empatia e aumenta a polarização.", "Compreensão profunda de múltiplas perspectivas científicas.", "Imunidade total contra desinformação."], "correct": 1, "exp": "Os algoritmos de recomendação reforçam vieses de confirmação quando não há busca ativa por diversidade."}, {"level": 4, "text": "Situação: \"Antes de escolher seu curso técnico, Mateus entrevistou profissionais da área e visitou duas instituições de ensino.\" Qual é a CONSEQUÊNCIA?", "options": ["Escolha impulsiva baseada apenas na opinião de influenciadores.", "Decisão vocacional fundamentada na realidade do mercado e alinhada às suas aptidões.", "Aumento da insegurança sobre as disciplinas do curso.", "Perda de prazo para realizar a inscrição."], "correct": 1, "exp": "Investigar a prática real reduz frustrações e aumenta o engajamento acadêmico."}, {"level": 4, "text": "Situação: \"Uma equipe de robótica escolar perdeu pontos na competição final porque apenas um integrante sabia programar o robô e ele adoeceu no dia.\" Qual é a CAUSA?", "options": ["A distribuição equilibrada de conhecimento entre todos os membros.", "A centralização excessiva de tarefas críticas sem documentação nem compartilhamento técnico.", "A realização de testes preventivos uma semana antes do evento.", "O trabalho colaborativo durante todo o semestre."], "correct": 1, "exp": "A falta de redundância e compartilhamento de saberes torna equipes vulneráveis."}, {"level": 4, "text": "Situação: \"Ao receber uma oferta de dinheiro fácil para emprestar sua conta bancária para movimentações de terceiros, Henrique recusou e bloqueou o contato.\" Qual é a CONSEQUÊNCIA?", "options": ["Perder uma oportunidade legítima de investimento seguro.", "Evitar envolvimento involuntário em crimes de lavagem de dinheiro e bloqueio judicial de bens.", "Ter sua conta encerrada pelo banco por falta de movimentação.", "Ser obrigado a pagar multa por recusar a proposta."], "correct": 1, "exp": "Emprestar contas bancárias caracteriza participação em fraudes financeiras graves."}, {"level": 4, "text": "Situação: \"Durante um debate escolar sobre mudanças climáticas, Alice citou dados de relatórios científicos revisados por pares em vez de opiniões pessoais.\" Qual é a CONSEQUÊNCIA?", "options": ["Enfraquecimento dos argumentos por excesso de rigor.", "Elevação da credibilidade do discurso e estímulo a um debate baseado em evidências.", "Desinteresse imediato da banca avaliadora.", "Impossibilidade de defender seu ponto de vista."], "correct": 1, "exp": "Fontes científicas conferem solidez e rigor intelectual à argumentação."}, {"level": 4, "text": "Situação: \"Um jovem atleta manteve treinos intensos ignorando dores articulares persistentes por semanas para não perder a titularidade.\" Qual é a CONSEQUÊNCIA?", "options": ["Cura espontânea da inflamação durante as partidas.", "Evolução para uma lesão crônica que exigirá meses de afastamento e fisioterapia.", "Aumento imediato da velocidade de recuperação.", "Fortalecimento natural dos ligamentos lesionados."], "correct": 1, "exp": "Ignorar sinais de dor transforma lesões agudas tratáveis em quadros crônicos severos."}, {"level": 4, "text": "Situação: \"Para financiar um projeto sustentável na escola, os alunos criaram um orçamento transparente com prestação de contas mensal.\" Qual é a CONSEQUÊNCIA?", "options": ["Desconfiança da comunidade escolar sobre o destino dos recursos.", "Aumento da credibilidade do projeto e maior adesão de apoiadores e patrocinadores.", "Redução da participação dos estudantes na gestão.", "Impossibilidade de adquirir materiais recicláveis."], "correct": 1, "exp": "Transparência e prestação de contas são pilares de confiança institucional."}, {"level": 4, "text": "Situação: \"Ao utilizar inteligência artificial generativa para estudar, Daniel pediu explicações passo a passo e testou seus conhecimentos com exercícios.\" Qual é a CONSEQUÊNCIA?", "options": ["Dependência passiva sem compreensão real dos conceitos.", "Uso da tecnologia como tutora ativa que acelera a autonomia intelectual.", "Substituição completa do raciocínio lógico próprio.", "Diminuição da capacidade de resolver problemas inéditos."], "correct": 1, "exp": "Usar a IA para questionar e praticar potencializa a aprendizagem ativa."}, {"level": 4, "text": "Situação: \"Uma turma decidiu criar um acordo de convivência coletivo definindo regras de respeito no grupo de mensagens.\" Qual é a CONSEQUÊNCIA organizacional?", "options": ["Aumento de mal-entendidos e mensagens fora de horário.", "Redução de conflitos digitais e fortalecimento da autorregulação coletiva.", "Censura de dúvidas importantes sobre as aulas.", "Enfraquecimento dos laços de cooperação entre os colegas."], "correct": 1, "exp": "Combinados claros estabelecem expectativas mútuas e previnem atritos."}, {"level": 4, "text": "Situação: \"Mesmo com orçamento limitado, Bárbara comparou taxas de juros e evitou parcelamentos longos ao comprar um notebook de estudos.\" Qual é a CONSEQUÊNCIA?", "options": ["Pagar quase o dobro do valor original do equipamento.", "Preservar sua saúde financeira e manter reserva para emergências futuras.", "Ficar impossibilitada de usar o computador para estudar.", "Aumentar seu endividamento mensal desnecessariamente."], "correct": 1, "exp": "Evitar juros compostos preserva o poder de compra e a estabilidade financeira."}, {"level": 4, "text": "Situação: \"Ao perceber que estava usando o celular automaticamente sempre que sentia tédio, Samuel substituiu o hábito por leitura ou desenho.\" Qual é a CONSEQUÊNCIA?", "options": ["Aumento da fragmentação da atenção e ansiedade.", "Recondicionamento dos circuitos de recompensa e desenvolvimento de novas habilidades criativas.", "Perda de contato com acontecimentos relevantes.", "Diminuição da capacidade de concentração profunda."], "correct": 1, "exp": "Substituir hábitos automáticos de tela recupera a capacidade de foco profundo."}, {"level": 4, "text": "Situação: \"Em um projeto interdisciplinar, os alunos ouviram moradores do bairro antes de propor soluções para a praça local.\" Qual é a CONSEQUÊNCIA?", "options": ["Criação de propostas desconectadas das necessidades reais da comunidade.", "Desenvolvimento de soluções assertivas, inclusivas e com alto engajamento comunitário.", "Atraso desnecessário sem nenhum ganho prático.", "Rejeição imediata do projeto pelos moradores."], "correct": 1, "exp": "A escuta empática garante que soluções sociais atendam às demandas reais do território."}, {"level": 4, "text": "Situação: \"Ao receber uma crítica dura sobre seu projeto de ciências, Clara separou os apontamentos técnicos válidos do tom emocional do avaliador.\" Qual é a CONSEQUÊNCIA na maturidade?", "options": ["Abandonar o projeto por sentir-se pessoalmente atacada.", "Aprimorar o protótipo com base nos dados técnicos e fortalecer sua resiliência.", "Discutir agressivamente invalidando toda a banca.", "Ignorar falhas reais que comprometeriam os resultados."], "correct": 1, "exp": "Filtrar feedback objetivo impulsiona o aperfeiçoamento contínuo sem desgaste emocional."}, {"level": 4, "text": "Situação: \"Um grupo de estudantes criou um jornal escolar com política editorial de verificação dupla antes de publicar qualquer matéria.\" Qual é a CONSEQUÊNCIA institucional?", "options": ["Publicação frequente de boatos que geram conflitos na escola.", "Consolidação de um veículo confiável, educativo e respeitado por alunos e professores.", "Perda de interesse dos leitores por excesso de precisão.", "Censura de temas relevantes para a juventude."], "correct": 1, "exp": "Rigor jornalístico constrói credibilidade e combate a desinformação localmente."}, {"level": 4, "text": "Situação: \"Antes de aceitar um contrato de estágio, Lucas leu todas as cláusulas sobre carga horária, bolsa-auxílio e direitos.\" Qual é a CONSEQUÊNCIA jurídica e profissional?", "options": ["Assinar compromissos abusivos sem perceber.", "Tomar uma decisão consciente, protegendo seus direitos e evitando conflitos com os estudos.", "Perder a vaga por demonstrar interesse nas regras.", "Ficar sujeito a jornadas incompatíveis com o horário escolar."], "correct": 1, "exp": "A leitura crítica de contratos é competência essencial para a vida adulta e cidadã."}, {"level": 4, "text": "Situação: \"Ao notar que o algoritmo de sua rede social só mostrava conteúdos negativos, Sofia passou a seguir canais de ciência, arte e esportes.\" Qual é a CONSEQUÊNCIA no bem-estar?", "options": ["Aumento contínuo da sensação de insegurança e esgotamento mental.", "Reconfiguração do feed para estímulos construtivos, educativos e emocionalmente saudáveis.", "Perda de acesso às ferramentas básicas do aplicativo.", "Isolamento completo de temas relevantes da atualidade."], "correct": 1, "exp": "Curar ativamente as fontes digitais transforma o impacto das redes sobre a saúde mental."}, {"level": 4, "text": "Situação: \"Durante uma crise financeira familiar, Pedro conversou abertamente com os pais e ajustou seus gastos pessoais temporariamente.\" Qual é a CONSEQUÊNCIA familiar?", "options": ["Aumento da tensão doméstica por cobranças irreais.", "Fortalecimento da solidariedade familiar, redução do estresse e superação conjunta do período.", "Perda de autonomia e responsabilidade pessoal.", "Endividamento adicional para manter padrões antigos."], "correct": 1, "exp": "A corresponsabilidade e o diálogo transparente fortalecem os laços familiares em momentos difíceis."}, {"level": 4, "text": "Situação: \"Uma comissão estudantil implementou coleta seletiva e compostagem dos resíduos orgânicos da cantina escolar.\" Qual é a CONSEQUÊNCIA socioambiental?", "options": ["Aumento do volume de lixo enviado aos aterros sanitários.", "Redução significativa de resíduos, produção de adubo para a horta e educação ambiental prática.", "Contaminação do solo do pátio escolar.", "Aumento dos custos de limpeza sem retorno educativo."], "correct": 1, "exp": "Projetos sustentáveis articulam gestão ambiental e aprendizagem cidadã."}, {"level": 4, "text": "Situação: \"Ao estudar história contemporânea, Gabriel comparou reportagens de diferentes países sobre o mesmo acontecimento.\" Qual é a CONSEQUÊNCIA analítica?", "options": ["Visão limitada e unilateral dos fatos históricos.", "Compreensão crítica de múltiplos contextos geopolíticos e redução de vieses interpretativos.", "Confusão total sobre as datas dos eventos.", "Incapacidade de formular argumentos próprios."], "correct": 1, "exp": "O cruzamento de fontes internacionais desenvolve pensamento crítico complexo."}, {"level": 4, "text": "Situação: \"Mesmo diante de um resultado abaixo do esperado no primeiro simulado do ENEM, Marina usou os dados para reorganizar seu plano de estudos.\" Qual é a CONSEQUÊNCIA estratégica?", "options": ["Desistir da preparação por acreditar que não tem capacidade.", "Transformar o diagnóstico inicial em roteiro focado nas áreas de maior peso e dificuldade.", "Continuar estudando apenas as matérias que já domina.", "Ignorar o gerenciamento de tempo durante as provas."], "correct": 1, "exp": "Usar avaliações diagnósticas para ajustar estratégias maximiza o progresso."}, {"level": 4, "text": "Situação: \"Ao presenciar uma injustiça contra um colega mais novo no transporte escolar, Rafael interveio de forma firme e respeitosa.\" Qual é a CONSEQUÊNCIA ética?", "options": ["Normalizar abusos de poder no cotidiano escolar.", "Proteger a dignidade do colega, inspirar outros estudantes e promover cultura de paz.", "Aumentar a hostilidade entre os passageiros.", "Ser punido por defender o respeito mútuo."], "correct": 1, "exp": "A coragem moral ativa rompe a omissão coletiva diante de injustiças."}, {"level": 4, "text": "Situação: \"Uma equipe de desenvolvimento juvenil documentou todo o código e criou manuais claros antes de encerrar o projeto semestral.\" Qual é a CONSEQUÊNCIA para o futuro?", "options": ["Inutilizar o sistema assim que os criadores mudarem de turma.", "Permitir que novos alunos dêem continuidade e evoluam a solução nos anos seguintes.", "Dificultar a manutenção técnica por excesso de clareza.", "Apagar o histórico de aprendizado da equipe."], "correct": 1, "exp": "Documentação técnica garante continuidade institucional e transferência de conhecimento."}, {"level": 4, "text": "Situação: \"Antes de compartilhar um meme sobre um colega, Beatriz se perguntou como se sentiria se estivesse no lugar dele.\" Qual é a CONSEQUÊNCIA empática?", "options": ["Publicar a imagem mesmo sabendo que causaria constrangimento.", "Decidir não postar, preservando a dignidade do colega e evitando danos emocionais.", "Aumentar a exposição negativa da turma nas redes.", "Perder a capacidade de ter senso de humor saudável."], "correct": 1, "exp": "A empatia cognitiva funciona como filtro ético antes da ação digital."}, {"level": 4, "text": "Situação: \"Ao perceber que seu sono estava fragmentado, Enzo eliminou cafeína após as 16h e reduziu o brilho das telas à noite.\" Qual é a CONSEQUÊNCIA fisiológica?", "options": ["Aumento da latência para iniciar o sono profundo.", "Restauração da produção natural de melatonina e melhora expressiva na recuperação cognitiva.", "Queda na disposição física durante as manhãs.", "Desregulação permanente do apetite."], "correct": 1, "exp": "A higiene do sono otimiza processos neurobiológicos essenciais à aprendizagem."}, {"level": 4, "text": "Situação: \"Para evitar conflitos na divisão de tarefas de um evento escolar, os organizadores definiram papéis, prazos e responsáveis por escrito.\" Qual é a CONSEQUÊNCIA na gestão?", "options": ["Sobreposição de funções e esquecimento de etapas críticas.", "Clareza operacional, responsabilização individual e execução fluida do evento.", "Burocracia excessiva que impede qualquer ação.", "Falta de comprometimento dos participantes."], "correct": 1, "exp": "Clareza de papéis e prazos é fundamento da gestão colaborativa eficaz."}, {"level": 4, "text": "Situação: \"Ao pesquisar sobre investimentos básicos, Larissa aprendeu a diferenciar renda fixa de renda variável antes de aplicar suas economias.\" Qual é a CONSEQUÊNCIA patrimonial?", "options": ["Arriscar todo o dinheiro em ativos voláteis sem entender os riscos.", "Alinhar suas escolhas financeiras ao seu perfil e objetivos de curto e longo prazo.", "Garantir retornos irreais sem nenhuma oscilação.", "Perder o controle sobre o próprio orçamento."], "correct": 1, "exp": "Educação financeira prévia protege o patrimônio contra decisões especulativas."}, {"level": 4, "text": "Situação: \"Durante um projeto de voluntariado, Matheus ouviu atentamente as histórias de idosos da comunidade sem interromper.\" Qual é a CONSEQUÊNCIA intergeracional?", "options": ["Reforçar estereótipos e distanciamento entre gerações.", "Construir vínculos de respeito mútuo, valorizar a memória social e ampliar sua visão de mundo.", "Tornar o encontro monótono e sem aprendizado.", "Diminuir a participação comunitária na escola."], "correct": 1, "exp": "O diálogo intergeracional enriquece a formação humana e cidadã."}, {"level": 4, "text": "Situação: \"Ao notar que estava acumulando muitas atividades extracurriculares, Isabela avaliou prioridades e manteve apenas as mais significativas.\" Qual é a CONSEQUÊNCIA na saúde mental?", "options": ["Esgotamento físico e queda de qualidade em todas as entregas.", "Equilíbrio sustentável entre desempenho acadêmico, lazer e descanso.", "Perda de todas as oportunidades de desenvolvimento pessoal.", "Aumento da ansiedade por falta de compromissos."], "correct": 1, "exp": "Saber dizer não ao excesso preserva a qualidade das entregas e o bem-estar."}, {"level": 4, "text": "Situação: \"Um estudante utilizou planilhas para simular o impacto de pequenos gastos diários ao longo de cinco anos.\" Qual é a CONSEQUÊNCIA na tomada de decisão?", "options": ["Continuar gastando impulsivamente sem perceber o impacto acumulado.", "Visualizar o poder dos juros compostos e redirecionar recursos para metas relevantes.", "Eliminar completamente qualquer momento de lazer.", "Aumentar o endividamento no curto prazo."], "correct": 1, "exp": "Projeções de longo prazo tornam tangível o efeito acumulado das escolhas financeiras."}, {"level": 4, "text": "Situação: \"Ao liderar um debate polêmico, Bruno estabeleceu regras de tempo igual para todos e proibiu ataques pessoais.\" Qual é a CONSEQUÊNCIA democrática?", "options": ["Transformar o debate em gritaria sem conclusões.", "Garantir pluralidade de ideias, respeito mútuo e aprofundamento dos argumentos.", "Silenciar opiniões divergentes da maioria.", "Desmotivar a participação crítica dos colegas."], "correct": 1, "exp": "Regras procedimentais justas sustentam o debate democrático saudável."}, {"level": 4, "text": "Situação: \"Antes de instalar extensões no navegador do computador escolar, Helena verificou as permissões de leitura de dados solicitadas.\" Qual é a CONSEQUÊNCIA cibernética?", "options": ["Permitir que extensões maliciosas capturem senhas e histórico de navegação.", "Bloquear ferramentas invasivas e manter a integridade dos dados institucionais e pessoais.", "Impedir o funcionamento de sites educacionais.", "Aumentar a vulnerabilidade da rede da escola."], "correct": 1, "exp": "Auditar permissões de software previne vazamentos silenciosos de dados."}, {"level": 4, "text": "Situação: \"Ao falhar na primeira tentativa de criar um clube de ciências, Otávio analisou os motivos da baixa adesão e reformulou a proposta.\" Qual é a CONSEQUÊNCIA empreendedora?", "options": ["Desistir definitivamente de iniciativas estudantis.", "Adaptar o formato às necessidades reais dos colegas e conquistar engajamento duradouro.", "Culpar a turma pelo fracasso inicial sem fazer ajustes.", "Repetir exatamente a mesma estratégia sem mudanças."], "correct": 1, "exp": "A iteração baseada em aprendizado transforma falhas iniciais em projetos bem-sucedidos."}, {"level": 4, "text": "Situação: \"Giovanna estabeleceu uma rotina de revisão espaçada (1 dia, 7 dias e 30 dias após a aula) para disciplinas teóricas.\" Qual é a CONSEQUÊNCIA na retenção?", "options": ["Esquecer 80% do conteúdo na semana seguinte à prova.", "Superar a curva do esquecimento e consolidar conhecimentos na memória de longo prazo.", "Aumentar o tempo total de estudo sem ganho real.", "Confundir conceitos básicos nas avaliações finais."], "correct": 1, "exp": "A repetição espaçada é uma das técnicas mais eficazes comprovadas pela ciência cognitiva."}, {"level": 4, "text": "Situação: \"Ao perceber que um colega estava sendo excluído dos trabalhos em grupo por timidez, Leonardo o convidou para integrar sua equipe.\" Qual é a CONSEQUÊNCIA inclusiva?", "options": ["Reforçar barreiras sociais dentro da sala de aula.", "Valorizar os talentos do colega, fortalecer a coesão da turma e promover inclusão real.", "Prejudicar o andamento do projeto escolar.", "Aumentar o isolamento dos estudantes mais reservados."], "correct": 1, "exp": "A inclusão ativa transforma a dinâmica social da sala de aula."}, {"level": 4, "text": "Situação: \"Antes de assinar uma petição online, Melissa verificou a instituição responsável e o destino dos dados pessoais coletados.\" Qual é a CONSEQUÊNCIA na cidadania digital?", "options": ["Expor seu CPF e e-mail a listas de spam e fraudes.", "Exercer participação cidadã segura protegendo sua privacidade digital.", "Deixar de apoiar causas sociais legítimas.", "Facilitar o rastreamento comercial de seus dados."], "correct": 1, "exp": "A participação cívica consciente exige verificação de segurança e privacidade."}, {"level": 4, "text": "Situação: \"Samuel criou o hábito de fazer uma autoavaliação semanal identificando o que funcionou bem e o que precisa ajustar em sua rotina.\" Qual é a CONSEQUÊNCIA na autogestão?", "options": ["Repetir padrões improdutivos ao longo de todo o ano letivo.", "Desenvolver autoconhecimento, adaptabilidade e melhoria contínua de hábitos.", "Aumentar a autocrítica destrutiva sem ações práticas.", "Perder o foco nas metas de longo prazo."], "correct": 1, "exp": "A autorreflexão periódica sustenta a autonomia e o crescimento pessoal."}, {"level": 4, "text": "Situação: \"Para reduzir a ansiedade pré-vestibular, Tatiana combinou simulados cronometrados com prática regular de esportes e encontros com amigos.\" Qual é a CONSEQUÊNCIA integral?", "options": ["Isolamento social e esgotamento antes da data da prova.", "Equilíbrio entre preparo técnico de alto nível e saúde emocional sustentável.", "Queda no ritmo de resolução de questões.", "Perda de foco nos objetivos acadêmicos."], "correct": 1, "exp": "O equilíbrio entre rigor acadêmico e bem-estar integral potencializa a performance."}];
+
+    // --- ÁUDIO SINTETIZADO ---
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playTone(freq, type = 'sine', duration = 0.2, delay = 0) {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime + delay);
+      gain.gain.setValueAtTime(0.15, audioCtx.currentTime + delay);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(audioCtx.currentTime + delay);
+      osc.stop(audioCtx.currentTime + delay + duration);
+    }
+    const sfxSelect = () => playTone(520, 'triangle', 0.12);
+    const sfxCorrect = () => { playTone(523.25, 'sine', 0.18, 0); playTone(659.25, 'sine', 0.18, 0.12); playTone(783.99, 'sine', 0.35, 0.24); };
+    const sfxWrong = () => { playTone(220, 'sawtooth', 0.25, 0); playTone(165, 'sawtooth', 0.35, 0.18); };
+    const sfxStep = () => playTone(380, 'sine', 0.08);
+
+    // --- CONFIGURAÇÃO MULTIPLAYER & BARALHO SEM REPETIÇÃO ---
+    const PALETTE = [0x38bdf8, 0xf43f5e, 0x10b981, 0xfbbf24];
+    const PALETTE_HEX = ['#38bdf8', '#f43f5e', '#10b981', '#fbbf24'];
+    let players = [
+      { name: 'Jogador 1', color: 0x38bdf8, colorHex: '#38bdf8', tile: 0, score: 0 },
+      { name: 'Jogador 2', color: 0xf43f5e, colorHex: '#f43f5e', tile: 0, score: 0 }
+    ];
+    let currentPlayerIdx = 0;
+    let currentLevel = 0;
+    let currentQuestion = null;
+    let selectedOptionIdx = null;
+    let isLocked = false;
+    let deckQueue = []; // Fila embaralhada de índices inéditos para a partida atual
+    let lightMode = 'idle';
+
+    // Embaralhamento Fisher-Yates para garantir zero repetição até esgotar as 40 sentenças do nível
+    function buildShuffledDeck(level) {
+      const indices = QUESTIONS_DB
+        .map((q, idx) => (q.level === level ? idx : -1))
+        .filter(idx => idx !== -1);
+      for (let i = indices.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [indices[i], indices[j]] = [indices[j], indices[i]];
+      }
+      return indices;
+    }
+
+    const playerConfigContainer = document.getElementById('player-config-container');
+    function renderPlayerConfig() {
+      playerConfigContainer.innerHTML = '';
+      players.forEach((p, idx) => {
+        const card = document.createElement('div');
+        card.className = 'player-input-card';
+        card.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="color: ${p.colorHex}">Jogador ${idx + 1}</strong>
+            ${players.length > 1 ? `<button class="btn-secondary" style="padding:2px 8px; font-size:0.75rem;" onclick="window.removePlayer(${idx})">Remover</button>` : ''}
+          </div>
+          <input type="text" value="${p.name}" id="p-name-${idx}" maxlength="16" />
+          <div class="color-picker-row">
+            <span style="font-size:0.8rem; color:#94a3b8;">Cor:</span>
+            ${PALETTE_HEX.map((hex, hIdx) => `<div class="color-dot ${p.colorHex === hex ? 'selected' : ''}" style="background:${hex}" onclick="window.setPlayerColor(${idx}, ${hIdx})"></div>`).join('')}
+          </div>
+        `;
+        playerConfigContainer.appendChild(card);
+      });
+      if (players.length < 4) {
+        const addBtn = document.createElement('button');
+        addBtn.className = 'btn-secondary';
+        addBtn.style.padding = '12px';
+        addBtn.textContent = '+ Adicionar Jogador';
+        addBtn.onclick = () => {
+          if (players.length < 4) {
+            const nextIdx = players.length;
+            players.push({ name: `Jogador ${nextIdx + 1}`, color: PALETTE[nextIdx], colorHex: PALETTE_HEX[nextIdx], tile: 0, score: 0 });
+            renderPlayerConfig();
+          }
+        };
+        playerConfigContainer.appendChild(addBtn);
+      }
+    }
+
+    window.removePlayer = (idx) => {
+      if (players.length > 1) {
+        players.splice(idx, 1);
+        renderPlayerConfig();
+      }
+    };
+    window.setPlayerColor = (pIdx, cIdx) => {
+      players[pIdx].color = PALETTE[cIdx];
+      players[pIdx].colorHex = PALETTE_HEX[cIdx];
+      renderPlayerConfig();
+    };
+    renderPlayerConfig();
+
+    // --- CENA 3D THREE.JS + WEBXR ---
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x060918);
+    scene.fog = new THREE.FogExp2(0x060918, 0.028);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 7.5, 11.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.xr.enabled = true;
+    container.appendChild(renderer.domElement);
+
+    const vrButton = VRButton.createButton(renderer);
+    document.getElementById('vr-btn-slot').appendChild(vrButton);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.maxPolarAngle = Math.PI / 2 - 0.08;
+    controls.minDistance = 4;
+    controls.maxDistance = 22;
+    controls.target.set(0, 1.2, 0);
+
+    const ambientLight = new THREE.AmbientLight(0x94a3b8, 0.9);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.4);
+    dirLight.position.set(8, 15, 10);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    const arenaGeo = new THREE.CylinderGeometry(8.5, 9.2, 0.5, 64);
+    const arenaMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.6 });
+    const arena = new THREE.Mesh(arenaGeo, arenaMat);
+    arena.position.y = -0.25;
+    arena.receiveShadow = true;
+    scene.add(arena);
+
+    const ringGeo = new THREE.TorusGeometry(8.6, 0.14, 16, 100);
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 0.8 });
+    const arenaRing = new THREE.Mesh(ringGeo, ringMat);
+    arenaRing.rotation.x = Math.PI / 2;
+    arenaRing.position.y = 0.05;
+    scene.add(arenaRing);
+
+    // --- TABULEIRO EM ESPIRAL (25 CASAS) ---
+    const TOTAL_TILES = 25;
+    const tilePositions = [];
+    const tileMeshes = [];
+
+    for (let i = 0; i < TOTAL_TILES; i++) {
+      const t = i / (TOTAL_TILES - 1);
+      const angle = t * Math.PI * 3.6;
+      const radius = 6.8 * (1 - t * 0.78);
+      const x = Math.cos(angle) * radius;
+      const z = Math.sin(angle) * radius;
+      const y = t * 1.6;
+      tilePositions.push(new THREE.Vector3(x, y, z));
+
+      const isStart = i === 0;
+      const isEnd = i === TOTAL_TILES - 1;
+      const color = isStart ? 0x38bdf8 : isEnd ? 0xfbbf24 : (i % 2 === 0 ? 0x1e293b : 0x334155);
+
+      const tileGeo = new THREE.CylinderGeometry(0.62, 0.68, 0.22, 24);
+      const tileMat = new THREE.MeshStandardMaterial({
+        color,
+        emissive: isEnd ? 0xf59e0b : 0x000000,
+        emissiveIntensity: isEnd ? 0.6 : 0,
+        roughness: 0.3,
+        metalness: 0.5
+      });
+      const tile = new THREE.Mesh(tileGeo, tileMat);
+      tile.position.set(x, y + 0.11, z);
+      tile.receiveShadow = true;
+      scene.add(tile);
+      tileMeshes.push(tile);
+    }
+
+    // --- TOTENS DE SINALIZAÇÃO LUMINOSA ---
+    const totemMaterials = [];
+    const totemLights = [];
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const tx = Math.cos(a) * 8.1;
+      const tz = Math.sin(a) * 8.1;
+
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28, 0.35, 3.2, 16),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.2 })
+      );
+      base.position.set(tx, 1.6, tz);
+      scene.add(base);
+
+      const beaconMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.6
+      });
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.36, 20, 20), beaconMat);
+      beacon.position.set(tx, 3.45, tz);
+      scene.add(beacon);
+      totemMaterials.push(beaconMat);
+
+      if (i % 2 === 0) {
+        const pLight = new THREE.PointLight(0x38bdf8, 2.5, 16);
+        pLight.position.set(tx, 3.6, tz);
+        scene.add(pLight);
+        totemLights.push(pLight);
+      }
+    }
+
+    // --- AVATARES MULTIPLAYER ---
+    let avatarGroups = [];
+
+    function rebuildAvatars() {
+      avatarGroups.forEach(g => scene.remove(g));
+      avatarGroups = [];
+
+      players.forEach((p, pIdx) => {
+        const group = new THREE.Group();
+        const bodyMesh = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.22, 0.45, 8, 16),
+          new THREE.MeshStandardMaterial({ color: p.color, emissive: p.color, emissiveIntensity: 0.4, roughness: 0.2 })
+        );
+        bodyMesh.position.y = 0.55;
+        bodyMesh.castShadow = true;
+        group.add(bodyMesh);
+
+        const headMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.22, 20, 20),
+          new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2 })
+        );
+        headMesh.position.y = 1.12;
+        group.add(headMesh);
+
+        updateAvatarPosition(pIdx, p.tile, 0);
+        scene.add(group);
+        avatarGroups.push(group);
+      });
+    }
+
+    function getTileOffset(pIdx, totalOnTile) {
+      if (totalOnTile <= 1) return new THREE.Vector3(0, 0.22, 0);
+      const angle = (pIdx / totalOnTile) * Math.PI * 2;
+      return new THREE.Vector3(Math.cos(angle) * 0.25, 0.22, Math.sin(angle) * 0.25);
+    }
+
+    function updateAvatarPosition(pIdx, tileIdx, yOffset = 0) {
+      const g = avatarGroups[pIdx];
+      if (!g) return;
+      const sameTilePlayers = players.map((pl, idx) => pl.tile === tileIdx ? idx : -1).filter(idx => idx !== -1);
+      const posInGroup = sameTilePlayers.indexOf(pIdx);
+      const offset = getTileOffset(posInGroup, sameTilePlayers.length);
+      const basePos = tilePositions[tileIdx].clone().add(offset);
+      basePos.y += yOffset;
+      g.position.copy(basePos);
+    }
+
+    // --- PAINEL HOLOGRÁFICO 3D PARA META QUEST (WEBXR) ---
+    const vrPanelGroup = new THREE.Group();
+    vrPanelGroup.position.set(0, 3.4, -3.5);
+    scene.add(vrPanelGroup);
+
+    const vrCanvas = document.createElement('canvas');
+    vrCanvas.width = 1024;
+    vrCanvas.height = 640;
+    const vrCtx = vrCanvas.getContext('2d');
+    const vrTexture = new THREE.CanvasTexture(vrCanvas);
+
+    const vrScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.8, 3.0),
+      new THREE.MeshBasicMaterial({ map: vrTexture, transparent: true, opacity: 0.94 })
+    );
+    vrPanelGroup.add(vrScreen);
+
+    const vrHitBoxes = [];
+    for (let i = 0; i < 4; i++) {
+      const hitMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(4.2, 0.42),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hitMesh.position.set(0, 0.15 - i * 0.5, 0.02);
+      hitMesh.userData = { optionIndex: i };
+      vrPanelGroup.add(hitMesh);
+      vrHitBoxes.push(hitMesh);
+    }
+
+    const vrConfirmHit = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.4, 0.42),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    vrConfirmHit.position.set(0, -1.25, 0.02);
+    vrConfirmHit.userData = { isConfirm: true };
+    vrPanelGroup.add(vrConfirmHit);
+
+    function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight) {
+      const words = text.split(' ');
+      let line = '';
+      let currY = y;
+      for (let n = 0; n < words.length; n++) {
+        const testLine = line + words[n] + ' ';
+        if (ctx.measureText(testLine).width > maxWidth && n > 0) {
+          ctx.fillText(line, x, currY);
+          line = words[n] + ' ';
+          currY += lineHeight;
+        } else {
+          line = testLine;
+        }
+      }
+      ctx.fillText(line, x, currY);
+    }
+
+    function updateVRPanel() {
+      const cp = players[currentPlayerIdx];
+      vrCtx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+      vrCtx.fillRect(0, 0, 1024, 640);
+      vrCtx.strokeStyle = lightMode === 'correct' ? '#10b981' : lightMode === 'wrong' ? '#ef4444' : cp.colorHex;
+      vrCtx.lineWidth = 8;
+      vrCtx.strokeRect(8, 8, 1008, 624);
+
+      vrCtx.fillStyle = cp.colorHex;
+      vrCtx.font = 'bold 26px sans-serif';
+      vrCtx.fillText(`[${cp.name}] Nível: ${LEVELS[currentLevel].name} | Casa: ${cp.tile + 1}/25 | Pts: ${cp.score}`, 40, 52);
+
+      if (!currentQuestion) return;
+      vrCtx.fillStyle = '#f8fafc';
+      vrCtx.font = 'bold 28px sans-serif';
+      wrapCanvasText(vrCtx, currentQuestion.text, 40, 105, 940, 36);
+
+      currentQuestion.options.forEach((opt, idx) => {
+        const y = 245 + idx * 78;
+        const isSel = selectedOptionIdx === idx;
+        vrCtx.fillStyle = isSel ? 'rgba(14, 165, 233, 0.45)' : 'rgba(30, 41, 59, 0.9)';
+        vrCtx.fillRect(40, y, 944, 64);
+        vrCtx.strokeStyle = isSel ? '#38bdf8' : '#475569';
+        vrCtx.lineWidth = 3;
+        vrCtx.strokeRect(40, y, 944, 64);
+        vrCtx.fillStyle = '#f1f5f9';
+        vrCtx.font = '24px sans-serif';
+        vrCtx.fillText(`${String.fromCharCode(65 + idx)}) ${opt.slice(0, 74)}`, 60, y + 40);
+      });
+
+      vrCtx.fillStyle = selectedOptionIdx !== null ? '#10b981' : '#334155';
+      vrCtx.fillRect(280, 565, 464, 54);
+      vrCtx.fillStyle = '#ffffff';
+      vrCtx.font = 'bold 26px sans-serif';
+      vrCtx.fillText('CONFIRMAR RESPOSTA', 365, 600);
+
+      vrTexture.needsUpdate = true;
+    }
+
+    // --- CONTROLADORES LASER WEBXR ---
+    const controllerModelFactory = new XRControllerModelFactory();
+    const raycaster = new THREE.Raycaster();
+    const tempMatrix = new THREE.Matrix4();
+
+    function setupVRController(index) {
+      const controller = renderer.xr.getController(index);
+      const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -6)]);
+      const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8 }));
+      controller.add(line);
+
+      controller.addEventListener('selectstart', () => {
+        if (isLocked || !currentQuestion) return;
+        tempMatrix.identity().extractRotation(controller.matrixWorld);
+        raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
+        raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+
+        const targets = [...vrHitBoxes.slice(0, currentQuestion.options.length), vrConfirmHit];
+        const hits = raycaster.intersectObjects(targets);
+        if (hits.length > 0) {
+          const hit = hits[0].object;
+          if (hit.userData.optionIndex !== undefined) {
+            selectOption(hit.userData.optionIndex);
+          } else if (hit.userData.isConfirm && selectedOptionIdx !== null) {
+            confirmAnswer();
+          }
+        }
+      });
+
+      scene.add(controller);
+      const grip = renderer.xr.getControllerGrip(index);
+      grip.add(controllerModelFactory.createControllerModel(grip));
+      scene.add(grip);
+    }
+    setupVRController(0);
+    setupVRController(1);
+
+    // --- BOTÃO DOWNLOAD HTML ---
+    document.getElementById('download-html-btn').addEventListener('click', () => {
+      const fullHtml = document.documentElement.outerHTML;
+      const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'trilha_escolhas_multiplayer_200_questoes.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+
+    // --- HUD E FLUXO DO JOGO ---
+    const startScreen = document.getElementById('start-screen');
+    const questionModal = document.getElementById('question-modal');
+    const qTypeLabel = document.getElementById('q-type-label');
+    const qPoolLabel = document.getElementById('q-pool-label');
+    const qText = document.getElementById('q-text');
+    const qOptions = document.getElementById('q-options');
+    const qFeedback = document.getElementById('q-feedback');
+    const confirmBtn = document.getElementById('confirm-btn');
+    const hudLevel = document.getElementById('hud-level');
+    const hudCurrentPlayer = document.getElementById('hud-current-player');
+    const hudPos = document.getElementById('hud-pos');
+    const hudScore = document.getElementById('hud-score');
+
+    document.querySelectorAll('.level-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.level-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentLevel = parseInt(btn.dataset.level, 10);
+      });
+    });
+
+    document.getElementById('start-btn').addEventListener('click', () => {
+      players.forEach((p, idx) => {
+        const input = document.getElementById(`p-name-${idx}`);
+        if (input && input.value.trim() !== '') {
+          p.name = input.value.trim();
+        }
+      });
+      startScreen.style.display = 'none';
+      resetGame();
+    });
+
+    document.getElementById('menu-btn').addEventListener('click', () => {
+      startScreen.style.display = 'flex';
+    });
+
+    document.getElementById('toggle-board-btn').addEventListener('click', () => {
+      questionModal.classList.toggle('hidden');
+    });
+
+    function resetGame() {
+      players.forEach((p) => {
+        p.tile = 0;
+        p.score = 0;
+      });
+      currentPlayerIdx = 0;
+      deckQueue = buildShuffledDeck(currentLevel);
+      lightMode = 'idle';
+      rebuildAvatars();
+      updateHUD();
+      loadNextQuestion();
+    }
+
+    function updateHUD() {
+      const cp = players[currentPlayerIdx];
+      hudLevel.textContent = `Nível: ${LEVELS[currentLevel].name}`;
+      hudCurrentPlayer.textContent = `Vez de: ${cp.name}`;
+      hudCurrentPlayer.style.borderColor = cp.colorHex;
+      hudCurrentPlayer.style.color = cp.colorHex;
+      hudPos.textContent = cp.tile + 1;
+      hudScore.textContent = cp.score;
+      updateVRPanel();
+    }
+
+    function loadNextQuestion() {
+      const cp = players[currentPlayerIdx];
+      if (cp.tile >= TOTAL_TILES - 1) {
+        qTypeLabel.textContent = `🏆 ${cp.name.toUpperCase()} VENCEU A JORNADA!`;
+        qPoolLabel.textContent = 'Partida Concluída';
+        qText.textContent = `${cp.name} chegou ao final da Trilha das Escolhas com ${cp.score} pontos!`;
+        qOptions.innerHTML = '';
+        qFeedback.className = 'feedback-banner ok';
+        qFeedback.textContent = 'Parabéns pela vitória! Clique abaixo para iniciar uma nova partida sem repetir questões.';
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = 'Reiniciar Jogo';
+        confirmBtn.onclick = () => {
+          confirmBtn.textContent = 'Confirmar Resposta';
+          confirmBtn.onclick = confirmAnswer;
+          resetGame();
+        };
+        questionModal.classList.remove('hidden');
+        return;
+      }
+
+      isLocked = false;
+      selectedOptionIdx = null;
+      lightMode = 'idle';
+      qFeedback.className = 'feedback-banner';
+      qFeedback.style.display = 'none';
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = 'Confirmar Resposta';
+      confirmBtn.onclick = confirmAnswer;
+
+      // Garante que nenhuma sentença se repita até todas as 40 do nível serem jogadas
+      if (deckQueue.length === 0) {
+        deckQueue = buildShuffledDeck(currentLevel);
+      }
+      const nextIdx = deckQueue.pop();
+      currentQuestion = QUESTIONS_DB[nextIdx];
+
+      const totalInLevel = QUESTIONS_DB.filter(q => q.level === currentLevel).length;
+      qPoolLabel.textContent = `Inéditas no baralho: ${deckQueue.length + 1}/${totalInLevel}`;
+
+      const lvlInfo = LEVELS[currentLevel];
+      qTypeLabel.textContent = lvlInfo.type === 1
+        ? `Vez de ${cp.name} • Tipo 1 (+${lvlInfo.stepFwd} / -${lvlInfo.stepBack})`
+        : `Vez de ${cp.name} • Tipo 2 (+${lvlInfo.stepFwd} / -${lvlInfo.stepBack})`;
+      qText.textContent = currentQuestion.text;
+      qOptions.innerHTML = '';
+
+      currentQuestion.options.forEach((optText, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'option-btn';
+        btn.textContent = `${String.fromCharCode(65 + idx)}) ${optText}`;
+        btn.addEventListener('click', () => selectOption(idx));
+        qOptions.appendChild(btn);
+      });
+
+      questionModal.classList.remove('hidden');
+      updateVRPanel();
+    }
+
+    function selectOption(idx) {
+      if (isLocked) return;
+      selectedOptionIdx = idx;
+      lightMode = 'selected';
+      sfxSelect();
+
+      const btns = qOptions.querySelectorAll('.option-btn');
+      btns.forEach((b, i) => b.classList.toggle('selected', i === idx));
+      confirmBtn.disabled = false;
+      updateVRPanel();
+    }
+
+    async function confirmAnswer() {
+      if (isLocked || selectedOptionIdx === null) return;
+      isLocked = true;
+      confirmBtn.disabled = true;
+
+      const cp = players[currentPlayerIdx];
+      const isCorrect = selectedOptionIdx === currentQuestion.correct;
+      const lvlInfo = LEVELS[currentLevel];
+      const btns = qOptions.querySelectorAll('.option-btn');
+
+      if (isCorrect) {
+        lightMode = 'correct';
+        sfxCorrect();
+        cp.score += 100 * (currentLevel + 1);
+        btns[selectedOptionIdx].classList.add('correct-flash');
+        qFeedback.className = 'feedback-banner ok';
+        qFeedback.textContent = `✅ ${cp.name} acertou! Avance ${lvlInfo.stepFwd} casas. ${currentQuestion.exp}`;
+      } else {
+        lightMode = 'wrong';
+        sfxWrong();
+        btns[selectedOptionIdx].classList.add('wrong-flash');
+        btns[currentQuestion.correct].classList.add('correct-flash');
+        qFeedback.className = 'feedback-banner err';
+        qFeedback.textContent = `❌ ${cp.name} errou! Recue ${lvlInfo.stepBack} casas. ${currentQuestion.exp}`;
+      }
+      qFeedback.style.display = 'block';
+      updateVRPanel();
+
+      await new Promise(r => setTimeout(r, 2200));
+      questionModal.classList.add('hidden');
+
+      const targetTile = isCorrect
+        ? Math.min(TOTAL_TILES - 1, cp.tile + lvlInfo.stepFwd)
+        : Math.max(0, cp.tile - lvlInfo.stepBack);
+
+      await moveAvatarTo(currentPlayerIdx, targetTile);
+
+      // Se o jogador atual venceu ao chegar na casa 25, exibe imediatamente a vitória antes de passar a vez
+      if (cp.tile >= TOTAL_TILES - 1) {
+        updateHUD();
+        await new Promise(r => setTimeout(r, 400));
+        loadNextQuestion();
+        return;
+      }
+
+      currentPlayerIdx = (currentPlayerIdx + 1) % players.length;
+      updateHUD();
+
+      await new Promise(r => setTimeout(r, 500));
+      loadNextQuestion();
+    }
+
+    confirmBtn.addEventListener('click', confirmAnswer);
+
+    async function moveAvatarTo(pIdx, target) {
+      const cp = players[pIdx];
+      while (cp.tile !== target) {
+        cp.tile += cp.tile < target ? 1 : -1;
+        sfxStep();
+        const startPos = avatarGroups[pIdx].position.clone();
+
+        const sameTilePlayers = players.map((pl, idx) => pl.tile === cp.tile ? idx : -1).filter(idx => idx !== -1);
+        const posInGroup = sameTilePlayers.indexOf(pIdx);
+        const offset = getTileOffset(posInGroup, sameTilePlayers.length);
+        const endPos = tilePositions[cp.tile].clone().add(offset);
+
+        tileMeshes.forEach((m, i) => {
+          if (i === cp.tile) {
+            m.material.emissive.setHex(players[pIdx].color);
+            m.material.emissiveIntensity = 0.85;
+          } else if (i !== TOTAL_TILES - 1) {
+            m.material.emissive.setHex(0x000000);
+            m.material.emissiveIntensity = 0;
+          }
+        });
+
+        const duration = 280;
+        const startTime = performance.now();
+        await new Promise(resolve => {
+          function stepAnim(now) {
+            const p = Math.min(1, (now - startTime) / duration);
+            avatarGroups[pIdx].position.lerpVectors(startPos, endPos, p);
+            avatarGroups[pIdx].position.y += Math.sin(p * Math.PI) * 0.65;
+            if (p < 1) requestAnimationFrame(stepAnim);
+            else resolve();
+          }
+          requestAnimationFrame(stepAnim);
+        });
+        hudPos.textContent = cp.tile + 1;
+      }
+    }
+
+    rebuildAvatars();
+
+    const clock = new THREE.Clock();
+    renderer.setAnimationLoop(() => {
+      const elapsed = clock.getElapsedTime();
+      controls.update();
+
+      avatarGroups.forEach((g, i) => {
+        g.rotation.y = Math.sin(elapsed * 1.5 + i) * 0.25;
+      });
+      vrPanelGroup.lookAt(camera.position);
+
+      let colorHex = players[currentPlayerIdx].color;
+      let intensity = 0.45;
+
+      if (lightMode === 'selected') {
+        intensity = 1.6 + Math.sin(elapsed * 6) * 0.3;
+      } else if (lightMode === 'correct') {
+        colorHex = 0x10b981;
+        const blink = Math.sin(elapsed * 18) > 0;
+        intensity = blink ? 3.2 : 0.2;
+      } else if (lightMode === 'wrong') {
+        colorHex = 0xef4444;
+        const blink = Math.sin(elapsed * 18) > 0;
+        intensity = blink ? 3.2 : 0.2;
+      }
+
+      ringMat.color.setHex(colorHex);
+      ringMat.emissive.setHex(colorHex);
+      ringMat.emissiveIntensity = intensity;
+
+      totemMaterials.forEach(mat => {
+        mat.color.setHex(colorHex);
+        mat.emissive.setHex(colorHex);
+        mat.emissiveIntensity = intensity;
+      });
+
+      totemLights.forEach(light => {
+        light.color.setHex(colorHex);
+        light.intensity = intensity * 1.8;
+      });
+
+      renderer.render(scene, camera);
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
